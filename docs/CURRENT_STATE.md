@@ -1,4 +1,13 @@
-# Current state — 28 November 2026, 17:14 IST
+# Current state — 29 November 2026, 09:24 IST
+
+## Critical Project A headroom
+
+- [PR #38](https://github.com/affvare-coder/Tenderscope/pull/38) passed CI and merged at `61a3e0a5fb41d16201b945f15f49448965186baf`. Hosted migration `20261129035340` removed the redundant nonunique history index and reclaimed **491,520 allocated bytes**. Live EXPLAIN selects a backward scan of the retained unique index at the same index cost range, with no sort. All 6 saved bids were present.
+- A held **484,461,715 bytes** at 09:23:56 IST, leaving **538,285 bytes** before the 485,000,000-byte ingestion guard. B first-fetch remains above its 480,000,000-byte A admission threshold. The current retirement gate selected zero of 407 older bids during the midnight checks. The archive pruner also had zero eligible rows, and the heap tail checks showed negligible ordinary vacuum reclamation. Larger physical reclaim remains subject to a restorable Project A backup, physical disk and WAL preflight, and a maintenance window.
+- The publication-recovery reservation has now been exercised in production. The first observed claim after deployment was on 28 November at 22:32 IST, and a subsequent claim occurred on 29 November at 07:28 IST. The populated queue means full catch-up remains pending.
+- Project A worker v37 is still the verified deployed revision. Its exact deployable bundle could not be recovered through the connector or dashboard. Project B's integrity patch remains deployed.
+
+## Prior checkpoint — 28 November 2026, 17:14 IST
 
 ## Critical priorities verified
 
