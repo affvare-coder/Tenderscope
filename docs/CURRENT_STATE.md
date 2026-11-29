@@ -1,4 +1,12 @@
-# Current state — 29 November 2026, 09:24 IST
+# Current state — 29 November 2026, 09:36 IST
+
+## Retention follow-through
+
+- The existing retirement gate accepted two older unsaved bids. GEM/2026/B/7922786 and GEM/2026/B/8130512 were retired by the standard archive worker. Both have a verified receipt and a matching-size private Storage object. The first maintenance request returned SQLSTATE `57014` after the first bid had committed. One guarded retry completed the second bid with HTTP 200.
+- At 09:35:53 IST Project A held **484,502,675 allocated database bytes**, leaving **497,325 bytes** to the ingestion guard. All six saved bids were present. Allocated space remained flat after the second retirement. Project B intake remains above its A-side threshold.
+- Project A's organization is on Free. The existing restore-tested export belongs to the former Historical Archive, and a restorable Project A backup remains unverified. Larger physical reclaim still requires that backup, provider disk and WAL verification, and an approved maintenance window.
+
+## Prior checkpoint — 29 November 2026, 09:24 IST
 
 ## Critical Project A headroom
 
