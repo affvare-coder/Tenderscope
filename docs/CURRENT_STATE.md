@@ -1,4 +1,16 @@
-# Current state — 29 November 2026, 16:28 IST
+# Current state — 29 November 2026, 16:46 IST
+
+## Gemini audit follow-through
+
+- [Gemini’s audit](https://gemini.google.com/app/0eb5070bb0f70928) and the [free structural reset decision](https://github.com/affvare-coder/Tenderscope/issues/8#issuecomment-7254827210) were reviewed against live storage and evidence. The 150 MB target is unproven. Candidates and jobs alone occupy about 196 MB. The live worker already excludes raw review pages from candidate, fact and job writes. Some cached review pages are necessary for exact specifications and buyer terms.
+- [PR #41](https://github.com/affvare-coder/Tenderscope/pull/41) merged at `5c14dfb5ed6fa73d61f341c0aad1d7f577a5055b`. [Exact SHA build](https://github.com/affvare-coder/Tenderscope/actions/runs/46256045487) passed, and [Netlify deploy `6b0c092aa87b163ae8b921ad`](https://app.netlify.com/projects/tenderscope-healthcare/deploys/6b0c092aa87b163ae8b921ad) published the build. The live release manifest has the exact merge SHA and `dirty:false`. Project A applied migration `20261129111204`.
+- The three live bidder pages show **Official CSV rows matched**. GEM/2026/B/8315047 displays **10/10**, 8318230 displays **12/12**, and 8320609 displays **13/13**. Independent source and row hashes bind the label to the exact CSV and pinned review time. The public pages separately call for specifications and ATC review. All three return zero fully certified rows. The existing Complete, Verified BOQs and Word pack requirements remain in force.
+- [PR #40](https://github.com/affvare-coder/Tenderscope/pull/40) passed CI and is live on Project A maintenance v4, bundle digest `f01280ad472afbeef0f73757b4086f2a95ebcdb3f062a725797e570ab00ca748`. All 10 deployed files matched readback. Authenticated request `41769` verified a real private candidate archive of 843 compressed and 1916 restored bytes. It matched exact SHA-256 and membership and returned HTTP 200 without exposing the archived body. This completes the first production readback. SQL receipt repair, concurrent restore verification and bulk cleanup remain pending.
+- A held **478,940,307 allocated database bytes** at 16:46 IST, with **6,059,693 bytes** before the ingestion guard and **1,059,693 bytes** before the current Project B admission limit. All six saved bids remained present and the budget-guard alert was clear. Recurring B work remains disabled.
+- The measured next cleanup class is 9,593 old parser-cache entries, holding 15,543,406 bytes of stored JSON after protecting current and historical source links and queued or failed work. Separately, 2,080 history snapshots share 297 distinct bid-and-item arrays, with 68.57 MB of repeated uncompressed JSON. Physical reclamation depends on verified restore, production-safe compaction and preserved archive and history access. No bulk purge was run. No paid plan changes were made.
+
+## Prior checkpoint — 29 November 2026, 16:28 IST
+
 
 ## Project A document integrity verified
 
