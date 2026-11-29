@@ -1,0 +1,21 @@
+--- a/supabase/functions/tenderscope-maintenance/index.ts
++++ b/supabase/functions/tenderscope-maintenance/index.ts
+@@ -3,6 +3,7 @@
+ import {archiveBatch} from '../../../worker/retention.mjs';
+ import {removeDetachedArchives} from '../../../worker/remove-detached-archives.mjs';
+ import {sha256} from '../../../worker/documents.mjs';
++import {checkCandidateArchive} from '../../../worker/candidate-archive-readback.mjs';
+ Deno.serve(async(request:Request)=>{
+  if(request.method!=='POST')return new Response('Method not allowed',{status:405});
+  const authorization=request.headers.get('authorization')||'';
+@@ -13,6 +14,10 @@
+   if(!(await db.rpc('verify_sync_token',{p_token_hash:await sha256(new TextEncoder().encode(authorization.slice(7)))})))return new Response('Unauthorized',{status:401});
+   const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+   const input=await request.json().catch(()=>({}));
++  if(input.scope==='candidate-archive-readback'){
++   const result=await checkCandidateArchive({storage:client.storage,key:input.archive_key,compressedBytes:input.compressed_bytes});
++   return Response.json(result,{headers:{'Cache-Control':'no-store'}});
++  }
+   if(input.scope==='detached-archives'){
+    const result=await removeDetachedArchives({db,storage:client.storage,limit:16});
+    return Response.json(result,{headers:{'Cache-Control':'no-store'}});
