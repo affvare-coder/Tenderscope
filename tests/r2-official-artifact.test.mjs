@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import test from 'node:test';
+import {copyOfficialArtifact, readArtifactConfiguration} from '../ops/worker-overlays/r2-artifact-pilot/r2-official-artifact.mjs';
+
+const documentId = 'd432f387-6a06-4561-b872-a088be3dc398';
+const bytes = new TextEncoder().encode('Item,Qty\nDentistry,4\n');
+const hash = async data => createHash('sha256').update(data).digest('hex');
+const sha256 = await hash(bytes);
+const source = {kind: 'boq', availability: 'available', content_hash: sha256,
+  official_url: 'https://bidplus.gem.gov.in/uploaded_documents/boq.csv'};
+const endpoint = 'https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.r2.cloudflarestorage.com/private-bucket';
+
+function fixture(options = {}) {
+  const requests = [];
+  let reads = 0;
+  const input = {
+    documentId, endpoint, hash,
+    getDocument: async id => {
+      assert.equal(id, documentId);
+      return ++reads === 1 ? source : options.current ?? source;
+    },
+    download: async url => {
+      assert.equal(url, source.official_url);
+      return {status: 'verified', content_hash: sha256, bytes};
+    },
+    request: async (url, request) => {
+      requests.push({url, ...request});
+      return request.method === 'PUT' ? new Response(null, {status: options.putStatus ?? 200})
+        : new Response(options.readBytes ?? bytes, {status: options.getStatus ?? 200,
+          headers: options.getHeaders ?? {}});
+    }
+  };
+  return {input, requests};
+}
+
+test('requires explicit enablement and a complete private-bucket config', () => {
+  assert.deepEqual(readArtifactConfiguration(() => undefined), {status: 'r2_disabled'});
+  const vars = {
+    TENDERSCOPE_R2_ENABLED: 'true',
+    TENDERSCOPE_R2_ACCOUNT_ID: 'a'.repeat(32),
+    TENDERSCOPE_R2_BUCKET: 'private-bucket',
+    TENDERSCOPE_R2_ACCESS_KEY_ID: '1'.repeat(32),
+    TENDERSCOPE_R2_SECRET_ACCESS_KEY: '2'.repeat(64)
+  };
+  assert.equal(readArtifactConfiguration(key => vars[key]).endpoint, endpoint);
+  vars.TENDERSCOPE_R2_BUCKET = 'https://other.invalid';
+  assert.equal(readArtifactConfiguration(key => vars[key]).status, 'r2_config_incomplete');
+});
+
+test('writes one immutable Standard object and verifies exact readback', async () => {
+  const {input, requests} = fixture();
+  const result = await copyOfficialArtifact(input);
+  assert.deepEqual(result, {status: 'r2_copy_verified', sha256, bytes: bytes.length,
+    key: `gem-artifacts/sha256/${sha256}`, reused: false});
+  assert.deepEqual(requests.map(x => x.method), ['PUT', 'GET']);
+  assert.equal(requests[0].url, `${endpoint}/${result.key}`);
+  assert.equal(requests[0].headers['if-none-match'], '*');
+  assert.equal(requests[0].headers['x-amz-content-sha256'], sha256);
+  assert.equal(requests[0].headers['x-amz-storage-class'], 'STANDARD');
+  assert.deepEqual(requests[0].body, bytes);
+});
+
+test('replay confirms the already-present bytes after the conditional write loses', async () => {
+  const {input, requests} = fixture({putStatus: 412});
+  assert.equal((await copyOfficialArtifact(input)).reused, true);
+  assert.equal(requests.length, 2);
+});
+
+test('denies unverified and unavailable sources before any egress', async () => {
+  const {input, requests} = fixture();
+  assert.equal((await copyOfficialArtifact({...input, documentId: 'https://example.com'})).status,
+    'invalid_document_id');
+  assert.equal((await copyOfficialArtifact({...input, getDocument: async () => ({...source,
+    availability: 'removed'})})).status, 'source_evidence_unavailable');
+  assert.equal((await copyOfficialArtifact({...input, download: async () => ({status: 'verified',
+    content_hash: '0'.repeat(64), bytes})})).status, 'source_hash_mismatch');
+  assert.equal(requests.length, 0);
+});
+
+test('rejects truncated, altered and oversized readback even after a duplicate-key response', async () => {
+  const sameLength = new Uint8Array(bytes.byteLength);
+  const wrong = [bytes.slice(1), sameLength, new Uint8Array(bytes.byteLength + 1)];
+  for (const readBytes of wrong) {
+    const {input} = fixture({putStatus: 412, readBytes});
+    assert.equal((await copyOfficialArtifact(input)).status, 'r2_readback_mismatch');
+  }
+});
+
+test('rejects redirect or partial readback and stops after a forbidden write', async () => {
+  for (const getStatus of [206, 302, 403]) {
+    const {input} = fixture({getStatus});
+    assert.equal((await copyOfficialArtifact(input)).status, 'r2_readback_failed');
+  }
+  const {input, requests} = fixture({putStatus: 403});
+  assert.equal((await copyOfficialArtifact(input)).status, 'r2_write_failed');
+  assert.equal(requests.length, 1);
+});
+
+test('reports a source changed while the immutable copy was running', async () => {
+  const {input} = fixture({current: {...source, content_hash: 'f'.repeat(64)}});
+  assert.equal((await copyOfficialArtifact(input)).status, 'source_changed_during_copy');
+});
