@@ -1,0 +1,25 @@
+name: Open procurement toolkit
+on:
+  pull_request:
+    paths:
+      - 'open-procurement-toolkit/**'
+      - '.github/workflows/open-procurement-toolkit.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'open-procurement-toolkit/**'
+      - '.github/workflows/open-procurement-toolkit.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+        working-directory: open-procurement-toolkit
+      - run: node example.mjs
+        working-directory: open-procurement-toolkit
