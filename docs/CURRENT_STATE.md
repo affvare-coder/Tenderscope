@@ -1,11 +1,11 @@
-# Current state — 29 November 2026, 11:54 IST
+# Current state — 29 November 2026, 16:18 IST
 
-## Capacity recovery awaiting hosted apply
+## Project A ingestion resumed
 
-- [PR #39](https://github.com/affvare-coder/Tenderscope/pull/39) passed CI and merged at `1a97d0295c2c74396a52d2bb19252cee34d68c06`. It removes only the overlapping nonunique exclusion-receipt lookup index under a 750 ms lock timeout. The existing unique primary index supports the receipt predicates. A disposable 500-case benchmark checked identical outcomes, including changed deadlines and newly eligible bids. The fixture confirmed row, privilege and RLS preservation.
-- Two hosted apply attempts were interrupted when the execution runtime reset. The target index remains present and there is no matching migration in hosted history. The exact approved migration can be retried after action-time confirmation. Before considering Project B admission, verify the live allocated size, the remaining index and receipt count, and normal scheduler behavior.
-- A held **484,846,739 bytes**, leaving **153,261 bytes** to its ingestion guard. The target index occupies **6,766,592 bytes** at this check. All 6 saved bids were present. Project B intake remains above its A-side admission threshold.
-- Read-only tests evaluated compact receipts for official standalone `/R/` auctions. The proposed scope preserves the linked parent bid, deadline, source and rule identities, and re-entry watermark. Live sample of 1,215 candidate payloads was 2.12 MB, with an estimated 0.26 MB in compact records before relation overhead. The execution environment became unavailable before migration and concurrency testing, so the proposal remains unapplied.
+- [PR #39](https://github.com/affvare-coder/Tenderscope/pull/39) passed [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/46224060467) and merged at `1a97d0295c2c74396a52d2bb19252cee34d68c06`. Supabase applied the exact migration as hosted version `20261129104750`. It removed the overlapping nonunique exclusion-receipt index. The retained primary index is valid and ready, and live EXPLAIN uses it. The live post-apply counts were 54,788 exclusion receipts and 6 saved bids.
+- A fell from **485,166,227** to **478,375,059 allocated database bytes**, recovering **6,791,168 bytes** between the live measurements. Headroom is **6,624,941 bytes** to the ingestion guard and **1,624,941 bytes** to the Project B first-fetch admission threshold.
+- The size guard alert resolved at 16:18:00 IST. The normal pump issued request `41748` and an hourly worker held an active lease at 16:18:17 IST. Full sweep completion and verified BOQ coverage are separate measures. Recurring first-fetch on Project B remains disabled pending lease and allowance validation.
+- Read-only tests evaluated compact receipts for explicit GeM standalone `/R/` auctions. The proposed scope preserves the linked parent bid, deadline, source and rule identities, and re-entry watermark. A live sample of 1,215 candidate payloads was 2.12 MB, with an estimated 0.26 MB in compact records before relation overhead. This change remains unapplied pending migration and concurrency tests. A restorable Project A backup is still unverified for larger physical reclamation.
 
 ## Prior checkpoint — 29 November 2026, 09:36 IST
 
