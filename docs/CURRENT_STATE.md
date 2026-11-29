@@ -1,4 +1,13 @@
-# Current state — 29 November 2026, 09:36 IST
+# Current state — 29 November 2026, 11:54 IST
+
+## Capacity recovery awaiting hosted apply
+
+- [PR #39](https://github.com/affvare-coder/Tenderscope/pull/39) passed CI and merged at `1a97d0295c2c74396a52d2bb19252cee34d68c06`. It removes only the overlapping nonunique exclusion-receipt lookup index under a 750 ms lock timeout. The existing unique primary index supports the receipt predicates. A disposable 500-case benchmark checked identical outcomes, including changed deadlines and newly eligible bids. The fixture confirmed row, privilege and RLS preservation.
+- Two hosted apply attempts were interrupted when the execution runtime reset. The target index remains present and there is no matching migration in hosted history. The exact approved migration can be retried after action-time confirmation. Before considering Project B admission, verify the live allocated size, the remaining index and receipt count, and normal scheduler behavior.
+- A held **484,846,739 bytes**, leaving **153,261 bytes** to its ingestion guard. The target index occupies **6,766,592 bytes** at this check. All 6 saved bids were present. Project B intake remains above its A-side admission threshold.
+- Read-only tests evaluated compact receipts for official standalone `/R/` auctions. The proposed scope preserves the linked parent bid, deadline, source and rule identities, and re-entry watermark. Live sample of 1,215 candidate payloads was 2.12 MB, with an estimated 0.26 MB in compact records before relation overhead. The execution environment became unavailable before migration and concurrency testing, so the proposal remains unapplied.
+
+## Prior checkpoint — 29 November 2026, 09:36 IST
 
 ## Retention follow-through
 
