@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Normalized procurement BOQ",
+  "description": "Structurally valid items only; not a certification of accuracy or compliance.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "description",
+      "quantity",
+      "unit",
+      "sourceRow"
+    ],
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "quantity": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      },
+      "unit": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "sourceRow": {
+        "type": "integer",
+        "minimum": 1
+      }
+    }
+  }
+}
