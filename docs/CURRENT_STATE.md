@@ -1,10 +1,22 @@
-# Current state — 29 November 2026, 16:18 IST
+# Current state — 29 November 2026, 16:28 IST
 
-## Project A ingestion resumed
+## Project A document integrity verified
+
+- Gemini's download-integrity recommendation from [PR #37](https://github.com/affvare-coder/Tenderscope/pull/37) is live on Project A worker v38, bundle digest `e48e58d3c21c776ee3234ed314e96278cc2d878e6eeac0b5a7e05aefe2e7dbcb`. The exact hosted v37 bundle was retrieved. The reviewed overlay changed only `worker/documents.mjs`. All 11 focused tests passed, each worker module passed syntax validation, and the worker import graph loaded. All 33 deployed files matched the tested bundle on readback.
+- The worker rejects HTTP 206, Content-Range and inconsistent declared identity body lengths before hashing. Its first scheduled post-deploy document request `41758` returned HTTP 200 with status `document_processed` at 16:28 IST.
+- At 16:28 IST A held **478,440,595 allocated database bytes**, with **6,559,405 bytes** to the ingestion guard and **1,559,405 bytes** to the Project B intake threshold. The hard guard alert remained clear. The 01:00 IST full sweep was still open at the previous status check. The daily, four-hour reconciliation and queue pump schedules were active. Project B v2 remains available for the pilot. Its recurring lane awaits capacity and lease checks. The 35 extracted pilot rows remain available across three bids and six ATC/specification checks were queued at 16:24 IST.
+
+## Storage growth tests
+
+- The compact-receipt prototype preserves official provenance, parent identifiers, hashes, dates and observation watermarks for definitive new GeM standalone `/R/` exclusions. Across 1,224 qualifying observations, the modeled payload was 0.66 MB compared with 2.12 MB of current snapshots, before relation overhead. All 15 single-session PostgreSQL integration checks passed. Native two-connection tests and reconciliation reporting changes are pending.
+- Of 15,469 older archived candidates with a missing receipt source fingerprint, 15,468 matched 721 verified private objects by archive key, registered bids, rules, deadline and object size. A local repair prototype recomputes the original archive SHA and updates only the missing fingerprint in bounded batches. Gzip/UTF-8, stale evidence, tampering, permissions and replay cases passed locally. Authenticated readback of an actual private archive and concurrent testing are pending. Physical reclamation after any repair remains unmeasured.
+
+
+## Project A ingestion resumed at 16:18 IST
 
 - [PR #39](https://github.com/affvare-coder/Tenderscope/pull/39) passed [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/46224060467) and merged at `1a97d0295c2c74396a52d2bb19252cee34d68c06`. Supabase applied the exact migration as hosted version `20261129104750`. It removed the overlapping nonunique exclusion-receipt index. The retained primary index is valid and ready, and live EXPLAIN uses it. The live post-apply counts were 54,788 exclusion receipts and 6 saved bids.
 - A fell from **485,166,227** to **478,375,059 allocated database bytes**, recovering **6,791,168 bytes** between the live measurements. Headroom is **6,624,941 bytes** to the ingestion guard and **1,624,941 bytes** to the Project B first-fetch admission threshold.
-- The size guard alert resolved at 16:18:00 IST. The normal pump issued request `41748` and an hourly worker held an active lease at 16:18:17 IST. Full sweep completion and verified BOQ coverage are separate measures. Recurring first-fetch on Project B remains disabled pending lease and allowance validation.
+- The size guard alert resolved at 16:18:00 IST. The normal pump issued request `41748`. It returned HTTP 200 after checking four listing lanes and 21 source records, with two lanes retaining unvisited continuations. Full sweep completion and verified BOQ coverage are separate measures. Recurring first-fetch on Project B remains disabled pending lease and allowance validation.
 - Read-only tests evaluated compact receipts for explicit GeM standalone `/R/` auctions. The proposed scope preserves the linked parent bid, deadline, source and rule identities, and re-entry watermark. A live sample of 1,215 candidate payloads was 2.12 MB, with an estimated 0.26 MB in compact records before relation overhead. This change remains unapplied pending migration and concurrency tests. A restorable Project A backup is still unverified for larger physical reclamation.
 
 ## Prior checkpoint — 29 November 2026, 09:36 IST
