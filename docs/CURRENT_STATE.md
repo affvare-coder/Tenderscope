@@ -1,4 +1,13 @@
-# Current state — 30 November 2026, 00:56 IST
+# Current state — 30 November 2026, 02:09 IST
+
+## Parser-cache rollback and compaction preflight
+
+- Exported all **12,660** Project A parser-cache rows as of 02:01:55 IST, including **788** rows beyond the earlier export. An isolated PostgreSQL restore loaded every row and matched all **126** production SHA-256 batch checksums. The private download covers `public.document_parse_cache`.
+- Rehearsed the previously selected **9,604** candidate keys against the full restored table. The isolated relation measured **32,235,520 bytes** after ordinary vacuum and **10,518,528 bytes** after a full rewrite. All **3,056** retained rows matched their pre-rewrite checksum. This measures the fixture. Refresh key eligibility and rollback coverage before any production deletion.
+- At 02:07 IST Project A held **482,159,763 database bytes**, leaving **2,840,237 bytes** before the ingestion guard. The Infrastructure dashboard displayed **0.76 GB of 2 GB** of physical disk in use, including **128 MB of WAL**. SQL at 02:03 IST found zero active worker leases, cache locks and replication slots. These observations are time-bound and require a fresh preflight during maintenance.
+- The 01:00 IST daily sweep was still running with five queued jobs. Production compaction awaits a maintenance window. Drain active work, recheck disk, WAL, current keys and rollback coverage, then measure allocated bytes and verify protected rows and worker recovery.
+
+## Prior checkpoint — 30 November 2026, 00:56 IST
 
 ## Gemini QA and stored artifact verification
 
