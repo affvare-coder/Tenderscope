@@ -1,0 +1,39 @@
+--- a/supabase/functions/tenderscope-sync/index.ts
++++ b/supabase/functions/tenderscope-sync/index.ts
+@@ -1,7 +1,9 @@
+ import {RULES} from '../../../worker/rules.mjs';
+ import {restClient,runWorker} from '../../../worker/sync.mjs';
+ import {runQueueSlice} from '../../../worker/queue-slice.mjs';
+-import {sha256} from '../../../worker/documents.mjs';
++import {fetchOfficialDocument,sha256} from '../../../worker/documents.mjs';
++import {copyOfficialArtifact,readArtifactConfiguration} from '../../../worker/r2-official-artifact.mjs';
++import {AwsClient} from 'npm:aws4fetch@1.0.20';
+ import * as pdfjs from 'npm:pdfjs-dist@4.10.38/legacy/build/pdf.mjs';
+ import * as pdfjsWorker from 'npm:pdfjs-dist@4.10.38/legacy/build/pdf.worker.mjs';
+ 
+@@ -15,6 +17,25 @@
+  try{
+   const digest=await sha256(new TextEncoder().encode(authorization.slice(7)));
+   if(!(await db.rpc('verify_sync_token',{p_token_hash:digest})))return new Response('Unauthorized',{status:401});
++  if(request.headers.get('x-tenderscope-operation')==='r2-artifact-copy'){
++   const headers={'Cache-Control':'no-store'};
++   const config=readArtifactConfiguration(name=>Deno.env.get(name));
++   if(config.status!=='configured')return Response.json({status:config.status},{status:503,headers});
++   const input=await request.json().catch(()=>null);
++   const client=new AwsClient({accessKeyId:config.accessKeyId,secretAccessKey:config.secretAccessKey,
++    service:'s3',region:'auto',retries:0});
++   try {
++    const result=await copyOfficialArtifact({documentId:input?.document_id,
++     getDocument:async id=>(await db.get(`tender_documents?select=official_url,content_hash,kind,availability&id=eq.${id}&limit=1`))[0],
++     download:fetchOfficialDocument,hash:sha256,endpoint:config.endpoint,
++     request:async (url,options)=>fetch(await client.sign(url,{...options,aws:{allHeaders:true}}),
++      {redirect:'error',signal:AbortSignal.timeout(6000)})});
++    const status=result.status==='r2_copy_verified'?200:result.status==='invalid_document_id'?400:409;
++    return Response.json(result,{status,headers});
++   }catch {
++    return Response.json({status:'r2_artifact_operation_failed'},{status:502,headers});
++   }
++  }
+   const current=(await db.get('rules_versions?select=config&order=created_at.desc&limit=1'))[0]?.config;
+   if(!current||!current.version)throw new Error('rules_not_installed');
+   const started=Date.now();
