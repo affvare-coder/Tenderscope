@@ -1,4 +1,14 @@
-# Current state — 29 November 2026, 16:46 IST
+# Current state — 29 November 2026, 17:21 IST
+
+## Private R2 pilot ready for account setup
+
+- The [hybrid storage proposal](https://github.com/affvare-coder/Tenderscope/issues/8#issuecomment-7255202998) starts with private Standard R2 copies of GeM source files. Keep the live catalog and account permissions in Supabase. Use the founder's offline backup workflow. Neon remains optional.
+- [PR #42](https://github.com/affvare-coder/Tenderscope/pull/42) merged at `1dc846c982a5e92aeb371bf1627f83e823cf8e83` after seven focused tests and [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/46259119747) passed. Project A worker v39 is active with digest `7775984055d312aeaa4d54afa9485500d7e1ea6fe8e3d037b31b775dee0ec8bb`. All 34 deployed files matched the release payload.
+- The authenticated pilot accepts a verified document UUID, matches the GeM download and private R2 readback to its pinned SHA-256, and uses a conditional create at a hash-derived key. It adds no database writes, scheduled traffic or public links. A hosted call returned `r2_disabled` before external access. The normal scheduler subsequently returned HTTP 200 with `document_checkpointed`.
+- Cloudflare requires an authorized account sign-in, a private Standard bucket and bucket-scoped S3 credentials. Follow the [setup and one-document verification steps](https://github.com/affvare-coder/Tenderscope/blob/1dc846c982a5e92aeb371bf1627f83e823cf8e83/ops/worker-overlays/r2-artifact-pilot/README.md). The first real copy remains unverified. No quota saving is attributed to the pilot.
+- Project A held **479,898,771 allocated database bytes**, with **5,101,229 bytes** before the ingestion guard, all six saved bids and no open guard alert. The dated, offline parser-cache backup contains 11,872 rows and passed a complete isolated restore. The next bulk cleanup remains subject to the verified data and compaction scope.
+
+## Prior checkpoint — 29 November 2026, 16:46 IST
 
 ## Gemini audit follow-through
 
