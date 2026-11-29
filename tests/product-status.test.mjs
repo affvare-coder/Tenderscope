@@ -36,6 +36,21 @@ test('current extracted rows remain a partial source view and preserve exact spe
  assert.doesNotMatch(ctx.panel([{...item,source_url:'https://untrusted.example/a'}],[{official_url:'https://untrusted.example/a',content_hash:'new',availability:'available'}]),/<table/);
 });
 
+test('CSV row comparison is visible independently of full document verification',()=>{
+ const ctx=setup(),url='https://mkp.gem.gov.in/boq.csv';
+ const items=[{name:'Medicine',item_number:'1',quantity:3,unit:'boxes',specification:'2 mg',source_url:url,source_hash:'current'}];
+ const documents=[{official_url:url,content_hash:'current',availability:'available'}];
+ const evidence={expected_item_count_evidence:{count:1},csv_rows_matched:1};
+ const html=ctx.panel(items,documents,evidence);
+ assert.match(html,/Official CSV rows matched · 1\/1/);
+ assert.match(html,/Check the buyer specifications and ATC/);
+ assert.match(html,/<table/);
+ assert.doesNotMatch(html,/Complete|full BOQ verified/i);
+ assert.doesNotMatch(ctx.panel(items,documents,{...evidence,csv_rows_matched:0}),/Official CSV rows matched/);
+ assert.doesNotMatch(ctx.panel(items,documents,{...evidence,expected_item_count_evidence:{count:2}}),/Official CSV rows matched/);
+ assert.doesNotMatch(ctx.panel(items,[{...documents[0],content_hash:'changed'}],evidence),/Official CSV rows matched/);
+});
+
 test('anonymous schedules cannot be presented as verified products or signed compliance rows',()=>{
  const ctx=setup(),url='https://mkp.gem.gov.in/boq.csv',doc={official_url:url,content_hash:'current',availability:'available'};
  for(const name of ['Sch 1','S C H - 2','Schedule Ⅳ','SCH–1','SCH—1','SCH 1.','SCH 1:']){
