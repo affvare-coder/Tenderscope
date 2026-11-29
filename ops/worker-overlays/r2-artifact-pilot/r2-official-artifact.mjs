@@ -19,7 +19,8 @@ export function readArtifactConfiguration(readEnv) {
     accessKeyId, secretAccessKey};
 }
 
-export async function copyOfficialArtifact({documentId, getDocument, download, hash, endpoint, request}) {
+export async function checkOfficialArtifact({documentId, getDocument, download, hash, endpoint, request,
+  verifyOnly = false}) {
   if (typeof documentId !== 'string' || !documentIdPattern.test(documentId)) {
     return {status: 'invalid_document_id'};
   }
@@ -28,29 +29,34 @@ export async function copyOfficialArtifact({documentId, getDocument, download, h
       !hashPattern.test(source.content_hash ?? '')) return {status: 'source_evidence_unavailable'};
 
   const expected = source.content_hash;
-  const received = await download(source.official_url, {maxBytes: maxArtifactBytes});
-  const bytes = received.bytes;
-  if (received.status !== 'verified' || received.content_hash !== expected ||
-      !(bytes instanceof Uint8Array) || bytes.byteLength < 1 ||
-      bytes.byteLength > maxArtifactBytes || await hash(bytes) !== expected) {
-    return {status: 'source_hash_mismatch'};
-  }
-
   const key = `gem-artifacts/sha256/${expected}`;
   const url = `${endpoint}/${key}`;
-  const write = await request(url, {
-    method: 'PUT',
-    headers: {
-      'content-type': 'application/octet-stream',
-      'if-none-match': '*',
-      'x-amz-content-sha256': expected,
-      'x-amz-storage-class': 'STANDARD'
-    },
-    body: bytes
-  });
-  await write.body?.cancel();
-  if (write.status !== 200 && write.status !== 412) {
-    return {status: 'r2_write_failed', http_status: write.status};
+  let expectedBytes = null;
+  let reused = false;
+  if (!verifyOnly) {
+    const received = await download(source.official_url, {maxBytes: maxArtifactBytes});
+    const bytes = received.bytes;
+    if (received.status !== 'verified' || received.content_hash !== expected ||
+        !(bytes instanceof Uint8Array) || bytes.byteLength < 1 ||
+        bytes.byteLength > maxArtifactBytes || await hash(bytes) !== expected) {
+      return {status: 'source_hash_mismatch'};
+    }
+    expectedBytes = bytes.byteLength;
+    const write = await request(url, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/octet-stream',
+        'if-none-match': '*',
+        'x-amz-content-sha256': expected,
+        'x-amz-storage-class': 'STANDARD'
+      },
+      body: bytes
+    });
+    await write.body?.cancel();
+    if (write.status !== 200 && write.status !== 412) {
+      return {status: 'r2_write_failed', http_status: write.status};
+    }
+    reused = write.status === 412;
   }
 
   const read = await request(url, {method: 'GET'});
@@ -58,27 +64,43 @@ export async function copyOfficialArtifact({documentId, getDocument, download, h
     await read.body?.cancel();
     return {status: 'r2_readback_failed', http_status: read.status};
   }
-  const restored = new Uint8Array(bytes.byteLength);
+  const chunks = [];
+  const limit = expectedBytes ?? maxArtifactBytes;
   const reader = read.body.getReader();
   let size = 0;
-  while (true) {
-    const {value, done} = await reader.read();
-    if (done) break;
-    if (size + value.byteLength > restored.byteLength) {
-      await reader.cancel();
-      return {status: 'r2_readback_mismatch'};
+  try {
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        return {status: 'r2_readback_mismatch'};
+      }
+      chunks.push(value);
     }
-    restored.set(value, size);
-    size += value.byteLength;
+  } finally {
+    reader.releaseLock();
   }
-  if (size !== bytes.byteLength || await hash(restored) !== expected) {
+  if (size < 1 || (expectedBytes !== null && size !== expectedBytes)) {
+    return {status: 'r2_readback_mismatch'};
+  }
+  const restored = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    restored.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  if (await hash(restored) !== expected) {
     return {status: 'r2_readback_mismatch'};
   }
 
   const current = await getDocument(documentId);
   if (current?.content_hash !== expected || current?.official_url !== source.official_url ||
       current?.availability !== 'available' || current?.kind !== source.kind) {
-    return {status: 'source_changed_during_copy'};
+    return {status: verifyOnly ? 'source_changed_during_readback' : 'source_changed_during_copy'};
   }
-  return {status: 'r2_copy_verified', sha256: expected, bytes: size, key, reused: write.status === 412};
+  const receipt = {sha256: expected, bytes: size, key};
+  return verifyOnly ? {status: 'r2_stored_copy_verified', ...receipt}
+    : {status: 'r2_copy_verified', ...receipt, reused};
 }
