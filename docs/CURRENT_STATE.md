@@ -1,4 +1,13 @@
-# Current state — 29 November 2026, 17:21 IST
+# Current state — 30 November 2026, 00:26 IST
+
+## Overnight capacity and independent QA
+
+- The [five-bid independent Gemini assignment](https://github.com/affvare-coder/Tenderscope/issues/8#issuecomment-7260834790) challenges CSV evidence, buyer specifications, amendments, ATC and the Word-pack sign-off gate. It starts with two fresh bids and covers the three pilot CSV badges. Gemini received the request directly and began checking the first two official sources. Its review result is pending at this checkpoint.
+- Project A held **482,020,499 allocated database bytes**, with **2,979,501 bytes** until its ingestion guard. All six saved bids remained present and the guard alert was clear. Scheduled worker request `41956` returned HTTP 200 with `expiry_checked` at 00:20 IST.
+- The authenticated R2 activation probe `41957` returned `r2_disabled` at 00:23 IST before external access. The first real copy requires the private Standard bucket and bucket-scoped credentials described in the [pilot setup](https://github.com/affvare-coder/Tenderscope/blob/1dc846c982a5e92aeb371bf1627f83e823cf8e83/ops/worker-overlays/r2-artifact-pilot/README.md).
+- The restore-tested offline parser-cache backup still matches Project A across all 93 batches and 11,872 rows. The read-only cleanup preview found **9,602** backed-up old parser rows with no current or historical document reference and no queued, running, partial or failed job for their source URL. They hold **15,563,032** stored payload bytes. That measures candidate contents. Physical reclamation and production-safe compaction remain to be verified.
+
+## Prior checkpoint — 29 November 2026, 17:21 IST
 
 ## Private R2 pilot ready for account setup
 
