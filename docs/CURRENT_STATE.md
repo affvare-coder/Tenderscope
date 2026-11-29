@@ -1,4 +1,19 @@
-# Current state — 30 November 2026, 00:26 IST
+# Current state — 30 November 2026, 00:56 IST
+
+## Gemini QA and stored artifact verification
+
+- [Gemini's five-bid review](https://gemini.google.com/app/0eb5070bb0f70928) observed the CSV scope labels and the incomplete Word draft gate. Official GeM documents were inaccessible to Gemini, and it did not independently verify source rows or inspect a generated Word file. These observations do not certify the BOQs.
+- [PR #44](https://github.com/affvare-coder/Tenderscope/pull/44) adds a separate authenticated `r2-artifact-verify` operation using one signed GET. It verifies the stored bytes against the pinned source SHA-256 and checks for concurrent source changes. The copy operation still requires a fresh GeM download. Existing observed SHA-256 values in Project A were canonical lowercase.
+- Ten focused tests and [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/46300618952) passed. The exact merge `0128559b785a47c1f2a1023060a9d195e191d362` was deployed in Project A worker v40. All 34 deployed files matched the release bundle. Hosted probe `41972` returned `r2_disabled`, and the first confirmed post-release scheduled request `41973` returned HTTP 200 with `document_processed`. Live R2 readback awaits bucket provisioning.
+- At 00:56 IST Project A held **482,102,419 bytes**, with **2,897,581 bytes** before the ingest guard. The guard alert was clear and all six saved bids were present.
+
+## Isolated parser-cache compaction rehearsal
+
+- The live preview selected **9,604** backed-up legacy cache rows and protected **3,051** current or referenced rows. The retained heap reaches the final allocated block, leaving zero free heap-tail bytes after the proposed deletion.
+- Rehearsal restored all **11,872** offline backup rows to an isolated PostgreSQL instance and removed the exact candidate keys there. Ordinary vacuum left **27,205,632 bytes** allocated. A full rewrite reduced that fixture to **5,259,264 bytes**, with all 2,268 retained rows and their checksum intact. The fixture excludes current cache entries outside the dated backup. No Project A allocation reduction has been measured.
+- A live rewrite needs rollback coverage for the retained rows outside the legacy backup, storage and WAL preflight, and a maintenance window around the existing schedules. No production cache deletion or rewrite was run.
+
+## Prior checkpoint — 30 November 2026, 00:26 IST
 
 ## Overnight capacity and independent QA
 
