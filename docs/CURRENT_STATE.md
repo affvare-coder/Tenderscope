@@ -1,4 +1,13 @@
-# Current state — 30 November 2026, 02:09 IST
+# Current state — 30 November 2026, 08:05 IST
+
+## Project A refreshed rollback and daily run
+
+- The 08:01:23 IST parser-cache snapshot restored **12,682 rows** in isolated PostgreSQL, incorporating **23 new or updated rows**. All **127** live batch checksums and table constraints passed. Keep the latest download for offline rollback.
+- A fresh live preview found **9,613** backdated cache entries with no matching current or historical document source and no pending or failed document job for the source URL. The isolated full rewrite reduced the fixture from **32,342,016 bytes** after ordinary vacuum to **10,600,448 bytes**. The checksum of all **3,069** retained rows matched.
+- At 08:05 IST Project A allocated **482,970,771 database bytes**, leaving **2,029,229 bytes** before the application ingestion guard. Six saved bids were present. The GeM publication job had succeeded and the daily run still had **23 eligible document jobs** queued, including 22 fresh and one urgent. The production worker returned HTTP 200 on its 08:00 invocation.
+- Live compaction remains pending. The previously agreed post-run window had not arrived. Current physical disk and WAL could not be refreshed from the dashboard. Confirm physical capacity and WAL, confirm an eligible maintenance window, and recheck the backup and eligibility against live state at execution.
+
+## Prior checkpoint — 30 November 2026, 02:09 IST
 
 ## Parser-cache rollback and compaction preflight
 
