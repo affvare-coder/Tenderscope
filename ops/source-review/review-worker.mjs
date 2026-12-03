@@ -17,7 +17,7 @@ export async function inspectParent(bytes,bid,pdfjs,workerModule){
    const tokens=(await p.getTextContent()).items.filter(t=>t.str?.trim());
    const pageText=tokens.map(t=>t.str).join(' ');
    if(page===1&&!pageText.toUpperCase().match(/GEM\/\d{4}\/B\/\d+/g)?.includes(bid))throw Error('source_identity_mismatch');
-   if(page<=5)for(const [key,f] of Object.entries(readBidFields(tokens,page))){
+   if(page<=5)for(const [key,f] of Object.entries(readBidFields(tokens,page,key=>conflicts.add(key)))){
     if(fields[key]&&fields[key].value!==f.value)conflicts.add(key);else fields[key]=f;
    }
    for(const a of await p.getAnnotations({intent:'display'})){
@@ -36,6 +36,7 @@ export async function inspectParent(bytes,bid,pdfjs,workerModule){
    p.cleanup();
   }
   for(const key of conflicts)delete fields[key];
+  if(!/^Yes$/i.test(fields.ra?.value||'')){delete fields.ra_rule;delete fields.ra_elimination;}
   let proof=complete?catalogueProof(pages,fields,[...links]):null;
   if(proof){
    // A drawing or scanned region can add mandatory parameters absent from text.
