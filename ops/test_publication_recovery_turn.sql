@@ -88,4 +88,61 @@ BEGIN
     UPDATE pg_temp.sync_jobs SET state='succeeded' WHERE id=(selected->>'id')::uuid;
   END LOOP;
 END $test$;
+
+UPDATE pg_temp.sync_jobs SET state='succeeded' WHERE state<>'succeeded';
+INSERT INTO pg_temp.sync_jobs(run_id,mode,dedupe_key,payload,cursor,created_at,updated_at,available_at)
+SELECT run.id,run.mode,j.name,jsonb_build_object('kind',j.kind),jsonb_build_object('publication',jsonb_build_object('page',j.page)),
+  now()-j.age,now()-j.idle,now()+j.wait
+FROM pg_temp.sync_runs run
+CROSS JOIN (VALUES
+  ('rotate-newest','publication',2,interval '2 hours',interval '1 hour',interval '0'),
+  ('rotate-waiting','publication',9,interval '6 hours',interval '5 hours',interval '0'),
+  ('rotate-next','publication',14,interval '7 hours',interval '4 hours',interval '0'),
+  ('rotate-backoff','publication',6,interval '9 hours',interval '8 hours',interval '30 minutes'),
+  ('rotate-head','light_head',1,interval '1 hour',interval '1 hour',interval '0'),
+  ('rotate-new-recovery','publication_recovery',40,interval '3 days',interval '2 days',interval '0'),
+  ('rotate-old-recovery','publication_recovery',29,interval '15 days',interval '10 days',interval '0')
+) AS j(name,kind,page,age,idle,wait);
+UPDATE pg_temp.sync_state SET state='{"discovery_streak":0}' WHERE key='queue_dispatch';
+
+DO $rotation$
+DECLARE
+  selected jsonb;
+  expected record;
+BEGIN
+  FOR expected IN SELECT * FROM (VALUES
+    ('rotate-head',1,NULL::integer,false),
+    ('rotate-newest',2,NULL,false),
+    ('rotate-newest',2,0,true),
+    ('rotate-waiting',9,NULL,false),
+    ('rotate-next',14,1,false),
+    ('rotate-old-recovery',29,2,false),
+    ('rotate-new-recovery',40,2,false)
+  ) AS turns(name,page,reset_streak,completed_newest)
+  LOOP
+    IF expected.reset_streak IS NOT NULL THEN
+      UPDATE pg_temp.sync_state SET state=jsonb_set(state,'{discovery_streak}',to_jsonb(expected.reset_streak)) WHERE key='queue_dispatch';
+    END IF;
+    IF expected.completed_newest THEN
+      UPDATE pg_temp.sync_jobs SET state='queued' WHERE dedupe_key='rotate-newest';
+    END IF;
+    IF expected.name='rotate-new-recovery' THEN
+      UPDATE pg_temp.sync_state SET state=jsonb_set(state,'{mode_claims,publication_recovery}',to_jsonb(now()-interval '4 hours')) WHERE key='queue_dispatch';
+    END IF;
+    selected:=pg_temp.claim_sync_job('fixture-publication-rotation',30);
+    IF selected->>'dedupe_key' IS DISTINCT FROM expected.name OR
+        (selected#>>'{cursor,publication,page}')::integer IS DISTINCT FROM expected.page THEN
+      RAISE EXCEPTION 'Expected % at page %, claimed % at page %',expected.name,expected.page,
+        selected->>'dedupe_key',selected#>>'{cursor,publication,page}';
+    END IF;
+    IF pg_temp.claim_sync_job('overlapping-publication-lease',30) IS NOT NULL THEN
+      RAISE EXCEPTION 'Concurrent publication lease';
+    END IF;
+    UPDATE pg_temp.sync_jobs SET state=CASE WHEN expected.name='rotate-old-recovery' THEN 'queued' ELSE 'succeeded' END
+    WHERE id=(selected->>'id')::uuid;
+    IF expected.completed_newest THEN
+      UPDATE pg_temp.sync_jobs SET state='queued' WHERE id=(selected->>'id')::uuid;
+    END IF;
+  END LOOP;
+END $rotation$;
 ROLLBACK;
