@@ -12,13 +12,13 @@ function joinCell(tokens){
  }
  return flat(value);
 }
-export function compareSchedule(tokens,records) {
- if(records.length<2 || records.length>501)return null;
+export function compareSchedule(tokens,records,{firstOrdinal=1,page=1,allowPrefix=false}={}) {
+ if(records.length<2 || records.length>501 || !Number.isSafeInteger(firstOrdinal) || firstOrdinal<1 || !Number.isSafeInteger(page) || page<1)return null;
  const cols=records[0].map(v=>flat(v).toLowerCase());
  const required=['item number','item title','item description','item quantity','unit of measure','consignee id','delivery period (in number of days)'];
  if(cols.length!==required.length||!required.every((k,i)=>k===cols[i]))return null;
  const data=tokens.filter(t=>t.str?.trim() && t.transform?.length===6);
- const pos=data.findIndex(t=>flat(t.str)==='1' && data.some(h=>h.transform[5]>t.transform[5] && /^(Quantity|Qty)$/i.test(flat(h.str))));
+ const pos=data.findIndex(t=>flat(t.str)===String(firstOrdinal) && data.some(h=>h.transform[5]>t.transform[5] && /^(Quantity|Qty)$/i.test(flat(h.str))));
  if(pos<1)return null;
  const head=data.slice(0,pos).map(t=>flat(t.str)).join(' ');
  const seven=/^Item Number Item Title Item Description Item Quantity Unit of Measure Consignee ID Delivery Period \(In number of days\)$/i.test(head);
@@ -38,10 +38,12 @@ export function compareSchedule(tokens,records) {
   for(let i=0;i<6;i++)starts[i]=x[i+1]-Math.min(12,(x[i+1]-x[i])/5);
  }
  for(const [i,r] of rows.entries()){
-  if(r.length!==7||r[0].trim()!==String(i+1)||data[cursor]?.str.trim()!==r[0].trim()||Math.abs(data[cursor].transform[4]-left)>13)return null;
+  if(allowPrefix && i>0 && cursor===data.length)break;
+  const ordinal=firstOrdinal+i;
+  if(r.length!==7||r[0].trim()!==String(ordinal)||data[cursor]?.str.trim()!==r[0].trim()||Math.abs(data[cursor].transform[4]-left)>13)return null;
   const begin=cursor;cursor++;
   // The serial is the leftmost column. Every token must be assigned, in order.
-  while(cursor<data.length && !(Math.abs(data[cursor].transform[4]-left)<=13 && /^\d+$/.test(flat(data[cursor].str)) && flat(data[cursor].str)===String(i+2) && data[cursor].transform[5]<data[begin].transform[5]-3))cursor++;
+  while(cursor<data.length && !(Math.abs(data[cursor].transform[4]-left)<=13 && /^\d+$/.test(flat(data[cursor].str)) && flat(data[cursor].str)===String(ordinal+1) && data[cursor].transform[5]<data[begin].transform[5]-3))cursor++;
   const source=data.slice(begin,cursor);
   const expected=seven?r:[r[0],r[1],r[3],r[4]];
   if(four&&flat(r[1])!==flat(r[2]))return null;
@@ -69,7 +71,20 @@ export function compareSchedule(tokens,records) {
   const wording=actual[seven?2:1];
   const question=seven&&(flat(actual[1])!==flat(r[1]) || flat(wording)!==flat(r[2]))?
    'The buyer PDF and BOQ use different wording for this item. Please confirm which specification applies.':null;
-  entries.push({n:String(i+1),name:r[1],quantity:Number(flat(r[3]).replaceAll(',','')),unit:r[4],specification:wording,nomenclature:actual[1],consignee:r[5],delivery_days:r[6],question,page:1});
+  entries.push({n:String(ordinal),name:r[1],quantity:Number(flat(r[3]).replaceAll(',','')),unit:r[4],specification:wording,nomenclature:actual[1],consignee:r[5],delivery_days:r[6],question,page});
  }
- return cursor===data.length?entries:null;
+ return cursor===data.length&&entries.length?entries:null;
+}
+
+
+export function compareSchedulePages(pages,records) {
+ if(!Array.isArray(pages)||!pages.length||pages.length>24||!Array.isArray(records)||records.length<2||records.length>501)return null;
+ const rows=[];const header=records[0];const data=records.slice(1);
+ for(const [index,tokens] of pages.entries()){
+  if(!Array.isArray(tokens) || rows.length>=data.length)return null;
+  const result=compareSchedule(tokens,[header,...data.slice(rows.length)],{firstOrdinal:rows.length+1,page:index+1,allowPrefix:true});
+  if(!result)return null;
+  rows.push(...result);
+ }
+ return rows.length===data.length?rows:null;
 }
