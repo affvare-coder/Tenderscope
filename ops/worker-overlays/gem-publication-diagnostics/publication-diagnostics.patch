@@ -1,0 +1,170 @@
+--- a/worker/gem.mjs
++++ b/worker/gem.mjs
+@@ -268,7 +268,7 @@
+ export function parseListingResponse(data) {
+   // Verified official zero-result response (AFMRC, 20 Sep 2026). A generic HTTP404 is still a failure.
+   if (data?.status === 0 && data?.code === 404 && data?.message === 'No data found' && data.response === undefined) return {docs:[],total:0,start:null};
+-  if (data?.code !== undefined && Number(data.code) !== 200) throw new GemError('SOURCE_ERROR', `GeM returned response code ${data.code}`);
++  if (data?.code !== undefined && Number(data.code) !== 200) throw new GemError('SOURCE_ERROR', 'GeM returned an unsuccessful response code');
+   const response = data?.response?.response ?? data?.response;
+   if (!response || !Array.isArray(response.docs) || !Number.isFinite(Number(response.numFound))) throw new GemError('SOURCE_SCHEMA_CHANGED', 'GeM listing response is missing docs/numFound');
+   return { docs: response.docs, total: Number(response.numFound), start: Number.isFinite(Number(response.start)) ? Number(response.start) : null };
+@@ -320,10 +320,11 @@
+     return text + decoder.decode();
+   }
+ 
+-  async function request(path, init = {}) {
++  async function request(path, init = {}, requestStage = 'listing') {
+     for (let attempt = 0; attempt < attempts; attempt++) {
+       const wait = Math.max(0, interval - (now() - lastRequestAt)); if (wait) await sleep(wait);
+       const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), timeout);
++      let stage = requestStage + '_headers';
+       try {
+         lastRequestAt = now();
+         const headers = new Headers(init.headers);
+@@ -343,17 +344,22 @@
+         }
+         if (response.status === 419) { await response.body?.cancel(); throw new GemError('CSRF_EXPIRED', 'GeM session token expired'); }
+         if (response.status === 404 && init.method === 'POST' && ['all-bids-data','search-bids'].includes(path)) {
++          stage = requestStage + '_body';
+           const emptyText=await responseText(response);let empty;try{empty=JSON.parse(emptyText);}catch{}
+           if(empty?.status===0&&empty?.code===404&&empty?.message==='No data found'&&empty.response===undefined)return emptyText;
+           throw new GemError('HTTP_ERROR','GeM returned an unrecognized HTTP404',{status:404});
+         }
+         if (!response.ok) { await response.body?.cancel(); throw new GemError('HTTP_ERROR', `GeM returned HTTP ${response.status}`, { status: response.status }); }
++        stage = requestStage + '_body';
+         const text = await responseText(response);
+         if (blockedHtml(text)) throw new GemError('ACCESS_RESTRICTED', 'GeM requires a human security check; no bypass attempted');
+         return text;
+       } catch (error) {
+-        if (error instanceof GemError) throw error;
+-        if (attempt + 1 === attempts) throw new GemError(error.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR', 'Official GeM request did not complete', { retryable: true });
++        if (error instanceof GemError) { error.sourceStage ??= stage; throw error; }
++        if (attempt + 1 === attempts) {
++          const timedOut = controller.signal.aborted || error?.name === 'AbortError';
++          throw new GemError(timedOut ? 'TIMEOUT' : 'NETWORK_ERROR', 'Official GeM request did not complete', { retryable: true, sourceStage: stage });
++        }
+         clearTimeout(timer); await sleep(Math.min(1000 * 2 ** attempt, maxRetry));
+       } finally { clearTimeout(timer); }
+     }
+@@ -362,7 +368,13 @@
+   async function ensureSession(page, refresh = false) {
+     const age=now()-Date.parse(sessions[page]?.refreshed_at||'');
+     if (!refresh && sessions[page]?.csrf && age>=0 && age<10*60*1000) return sessions[page];
+-    sessions[page] = { csrf: tokenFromHtml(await request(page)), refreshed_at: new Date(now()).toISOString() };
++    const html = await request(page, {}, 'session');
++    try {
++      sessions[page] = { csrf: tokenFromHtml(html), refreshed_at: new Date(now()).toISOString() };
++    } catch (error) {
++      if (error instanceof GemError) error.sourceStage = 'session_parse';
++      throw error;
++    }
+     return sessions[page];
+   }
+ 
+@@ -373,7 +385,7 @@
+       if (payload !== null) body.set('payload', JSON.stringify(payload));
+       try {
+         const text = await request(path, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Referer: `${GEM_BASE}/${page}` } });
+-        let data; try { data = JSON.parse(text); } catch { throw new GemError('SOURCE_SCHEMA_CHANGED', 'Official GeM endpoint returned non-JSON; source review required'); }
++        let data; try { data = JSON.parse(text); } catch { throw new GemError('SOURCE_SCHEMA_CHANGED', 'Official GeM endpoint returned non-JSON; source review required', { sourceStage: 'listing_parse' }); }
+         if (data?.csrf_bd_gem_nk) session.csrf = data.csrf_bd_gem_nk;
+         return data;
+       } catch (error) {
+@@ -391,11 +403,17 @@
+   async function fetchPage(lane, page) {
+     if (page > maxPages) throw new GemError('PAGE_LIMIT_REACHED', 'Configured page budget reached; retain cursor and raise coverage alert', { laneId: lane.id, page, retryable: false });
+     const query = buildPayload(lane, page, { closedWindow: options.closedWindow });
+-    const data = parseListingResponse(await post(query.path, query.sessionPage, query.payload));
++    const response = await post(query.path, query.sessionPage, query.payload);
++    let data;
++    try { data = parseListingResponse(response); }
++    catch (error) {
++      if (error instanceof GemError) error.sourceStage = 'listing_parse';
++      throw error;
++    }
+     const observedAt = new Date(now()).toISOString();
+     const start = data.start ?? (page - 1) * pageSize;
+-    if (!data.docs.length && start < data.total) throw new GemError('INCOMPLETE_SOURCE_PAGE', 'GeM returned an empty page before the advertised total; retain cursor', { laneId: lane.id, page, retryable: true });
+-    if (data.start !== null && data.start !== (page - 1) * pageSize) throw new GemError('PAGINATION_MISMATCH', 'GeM returned the wrong page offset; retain cursor', { laneId: lane.id, page, actualStart: data.start });
++    if (!data.docs.length && start < data.total) throw new GemError('INCOMPLETE_SOURCE_PAGE', 'GeM returned an empty page before the advertised total; retain cursor', { laneId: lane.id, page, retryable: true, sourceStage: 'listing_parse' });
++    if (data.start !== null && data.start !== (page - 1) * pageSize) throw new GemError('PAGINATION_MISMATCH', 'GeM returned the wrong page offset; retain cursor', { laneId: lane.id, page, actualStart: data.start, sourceStage: 'listing_parse' });
+     const complete = start + data.docs.length >= data.total;
+     return { laneId: lane.id, page, rows: data.docs.map(doc => normalizeListing(doc, { lane, sourceUrl: `${GEM_BASE}/${query.sessionPage}`, fetchedAt: observedAt, timestampSemantics: options.timestampSemantics ?? 'gem_display_ist' })), rawCount: data.docs.length, total: data.total, totalPages: Math.ceil(data.total / pageSize), nextPage: complete ? null : page + 1, complete, done: complete, observedAt };
+   }
+--- a/worker/sync.mjs
++++ b/worker/sync.mjs
+@@ -29,6 +29,7 @@
+ const DOCUMENT_RECHECK_MS=24*60*60*1000;
+ const identityPattern=/^GEM\/\d{4}\/[BR]\/\d+$/;
+ const safeError=error=>[error.code,error.status&&`HTTP ${error.status}`,error.message||'sync_failed'].filter(Boolean).join(': ').slice(0,500);
++const publicationSourceStages=new Set(['session_headers','session_body','session_parse','listing_headers','listing_body','listing_parse']);
+ const kindForDatabase=kind=>kind.startsWith('boq')?'boq':kind;
+ const listingSignature=row=>JSON.stringify([row.gem_id,row.title,row.item,row.item_category||'',row.boq_title,row.quantity]);
+ const isRecent=(value,now,maxAge=DOCUMENT_RECHECK_MS)=>!!value&&Date.parse(value)<=now+300000&&now-Date.parse(value)<maxAge;
+@@ -40,6 +41,7 @@
+  const started=clock(),job=await db.rpc('claim_sync_job',{p_worker_id:crypto.randomUUID(),p_lease_seconds:120});
+  if(!job)return {status:'idle'};
+  const cursor=job.cursor||{},stats={records_scanned:0,new_bids:0,updated_bids:0,extended_bids:0,documents_checked:0,...job.stats,retry_after_seconds:0};
++ let publicationStage=null, publicationPage=null;
+  if(job.payload.kind!=='document'&&!cursor.closed_window){
+   cursor.closed_window=closedDiscoveryWindow(clock(),rules.search.recently_closed_recheck_days||14);
+   const isClosed=lane=>lane?.kind==='keyword'&&lane.status==='bidrastatus';
+@@ -176,6 +178,7 @@
+    return {status:result.complete?'bounded_cadence_completed':'bounded_cadence_checkpointed',coverage_scope:result.scope,stats};
+   }
+   if(['publication','publication_recovery'].includes(job.payload.kind)){
++   publicationStage='page_commit';
+    if(cursor.publication&&!cursor.publication.guard_version&&!cursor.publication.complete){
+     // Re-evaluate the original pass after correcting the future-start guard.
+     // Keep its checkpoint, the fixed window, and every other discovery cursor.
+@@ -190,13 +193,17 @@
+     await finish('succeeded');await db.rpc('refresh_sync_health');return {status:'publication_completed',stats};
+    }
+    while(hasTime()){
++    publicationPage=sweep.page;
+     if(!sweep.pending){
++     publicationStage='listing';
+      const page=await gem.getPage(PUBLICATION_LANE,sweep.page);
++     publicationStage='listing_parse';
+      if(sweep.page===1&&page.rawCount===0)throw new GemError('PUBLICATION_SOURCE_EMPTY','Official unfiltered open-bid index is empty; publication coverage requires review');
+      stats.last_gem_contact=page.observedAt;stats.records_scanned+=page.rawCount;
+      const boundary=publicationBoundary(page.rows,{...sweep,observedAt:page.observedAt});
+      sweep.pending={rows:page.rows,index:0,observed_at:page.observedAt,
+       done:page.complete||boundary.beforeWindow,next_page:page.nextPage,boundary};
++     publicationStage='page_commit';
+      await checkpoint();
+     }
+     const pending=sweep.pending,context=await pageContext(pending.rows.slice(pending.index));
+@@ -471,11 +478,17 @@
+   }
+   await checkpoint();await finish('retry');return {status:'checkpointed',lane:cursor.lane,page:cursor.page,coverage_errors:stats.coverage_errors};
+  }catch(error){
+-  const safe=safeError(error);
++  const safe=publicationStage&&!(error instanceof GemError)?'PUBLICATION_WORKER_ERROR':safeError(error);
++  const diagnostic=publicationStage?{
++   stage:publicationSourceStages.has(error?.sourceStage)?error.sourceStage:publicationStage,
++   page:Number.isSafeInteger(publicationPage)&&publicationPage>0?publicationPage:null,
++   elapsed_ms:Math.max(0,clock()-started),
++   ...(Number.isInteger(error?.status)&&error.status>=100&&error.status<600?{http_group:Math.floor(error.status/100)+'xx'}:{})
++  }:null;
+   const failure=job.payload.kind==='document'?documentFailurePolicy(error,job.failure_streak||0):{status:!['publication','publication_recovery'].includes(job.payload.kind)&&job.attempts>=4?'failed':'retry',delaySeconds:Math.min(3600,60*2**Math.min(job.attempts||0,6)),kind:'RETRY_SCHEDULED'};
+   stats.retry_after_seconds=failure.delaySeconds;stats.failure_kind=failure.kind;
+   await checkpoint().catch(()=>{});await finish(failure.status,safe);await db.rpc('refresh_sync_health').catch(()=>{});
+-  return {status:'source_or_worker_failure',error:safe};
++  return {status:'source_or_worker_failure',error:safe,...(diagnostic?{diagnostic}:{})};
+  }
+ }
+ 
+--- a/worker/queue-slice.mjs
++++ b/worker/queue-slice.mjs
+@@ -13,6 +13,8 @@
+   if(pause)await sleep(pause);
+  }
+  if(results.length<=1)return results[0]||{status:'idle'};
+- return {status:'queue_slice_completed',jobs_processed:results.filter(r=>r.status==='document_processed').length,last_status:results.at(-1).status,cpu_heavy:results.some(r=>r.cpu_heavy===true)};
++ const last=results.at(-1);
++ return {status:'queue_slice_completed',jobs_processed:results.filter(r=>r.status==='document_processed').length,last_status:last.status,cpu_heavy:results.some(r=>r.cpu_heavy===true),
++  ...(last.diagnostic?{diagnostic:last.diagnostic,error:last.error}:{})};
+ }
+ 
