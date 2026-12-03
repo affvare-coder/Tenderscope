@@ -29,7 +29,7 @@ test('a new page invalidates prior product errors and malformed responses are no
 });
 test('current extracted rows remain a partial source view and preserve exact specification text',()=>{
  const ctx=setup(),url='https://mkp.gem.gov.in/boq.csv';
- const item={name:'Medicine',item_number:'1',quantity:3,specification:'2 mg\nPack < 10',source_url:url,source_hash:'new'};
+ const item={name:'Medicine',item_number:'1',quantity:3,boq_specification:'2 mg\nPack < 10',specification:'Separate unpinned text',source_url:url,source_hash:'new'};
  const html=ctx.panel([item],[{official_url:url,content_hash:'new',availability:'available'}]);
  assert.match(html,/completeness still need checking/);assert.match(html,/2 mg\nPack &lt; 10/);assert.match(html,/buyer-specification/);
  assert.doesNotMatch(html,/OFFICIAL FACT|fully analyzed/);
