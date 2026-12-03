@@ -16,7 +16,7 @@ test('commercial fields retain their source page and restrict affirmative flags 
  assert.equal(facts.ra.quote,'No');assert.equal(facts.evaluation.page,2);assert.equal(facts.emd,undefined);
 });
 
-import {compareSchedule} from '../ops/source-review/schedule-pdf.mjs';
+import {compareSchedule,compareSchedulePages} from '../ops/source-review/schedule-pdf.mjs';
 const columns=['Item Number','Item Title','Item Description','Item Quantity','Unit of Measure','Consignee ID','Delivery Period (In number of days)'];
 const glyph=(str,x,y,width=str.length*5)=>({str,transform:[1,0,0,1,x,y],width});
 test('native technical schedule preserves split words and rejects quantity or missing text',()=>{
@@ -47,4 +47,20 @@ test('centred PDF column headings can have left-aligned data cells',()=>{
  const row=['1','Buyer item','Exact wording','10','Nos','Receiver A','20'];
  const tokens=heading.map((s,i)=>glyph(s,labels[i],570)).concat(row.map((s,i)=>glyph(s,[42,91,270,446,505,560,728][i],547)));
  const result=compareSchedule(tokens,[columns,row]);assert.equal(result[0].specification,'Exact wording');
+});
+
+test('two-page recognized schedules bind each row to its actual PDF page',()=>{
+ const header=['TECH SPECS: EQUIPMENT','Ser No','Items','Qty','A/U'].map((v,i)=>glyph(v,i*35,150));
+ const make=(i,name,qty,y=120)=>[glyph(i,10,y),glyph(name,60,y),glyph(qty,240,y),glyph('Nos',290,y)];
+ const records=[columns,['1','ECG Electrodes','ECG Electrodes','2','Nos','Receiver A','15'],['2','Gloves','Gloves','4','Nos','Receiver A','15'],['3','Masks','Masks','5','Nos','Receiver A','15']];
+ const first=[...header,...make('1','ECG Electrodes','2'),...make('2','Gloves','4',90)];
+ const next=[...header,...make('3','Masks','5')];
+ const out=compareSchedulePages([first,next],records);
+ assert.deepEqual(out.map(r=>[r.n,r.page,r.specification]),[['1',1,'ECG Electrodes'],['2',1,'Gloves'],['3',2,'Masks']]);
+ assert.equal(compareSchedulePages([first],records),null,'missing page must block');
+ assert.equal(compareSchedulePages([first,[...header,...make('2','Masks','5')]],records),null,'repeated ordinal must block');
+ assert.equal(compareSchedulePages([first,next.slice(header.length)],records),null,'missing header must block');
+ assert.equal(compareSchedulePages([first,[...header,...make('3','Masks','6')]],records),null,'quantity conflict must block');
+ assert.equal(compareSchedulePages([first,next,next],records),null,'extra page must block');
+ assert.equal(compareSchedule(first,records),null,'one-page method cannot certify a partial multi-page schedule');
 });
