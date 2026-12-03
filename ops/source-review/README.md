@@ -5,3 +5,9 @@ The linked-schedule path reads the GeM CSV independently and compares each row w
 A catalogue review reserves one additional existing turn in eight for fresh or closing-soon sources. The hourly listing recheck reservation recovers earlier exclusions through a fresh official lookup. It uses the ordinary discovery writer and preserves first observation.
 
 Group tenderscope_private.bid_source_checks by outcome for operational checks. public.verified_boq_bids is the live certification count. Intersect it with the published24 feed cohort to calculate rolling fresh BOQ readiness. Technical offer readiness also requires participant and OEM evidence.
+
+## First-pass evidence priority (draft)
+
+Read the structured bid value, EMD, evaluation and auction header first; use its source page and current parent hash. Fetch an identical official BOQ or View Specification attachment once and reuse the standardized URL and current bytes. A changed specification link or hash invalidates old evidence. Standard disclaimer text is not a bidding fact. Distinct buyer ATC or amendments stay pending until checked; full technical certification never skips them.
+
+The browser preview joins a current independently matched CSV to a checked text-PDF only on a unique source ordinal and matching title. It preserves original wording and remains provisional; the Word pack does not use those preview rows. A differing title, missing page, scanned/ambiguous layout or unverified official EMD rate must not manufacture a fact. The source-review draft supports repeated recognized table layouts across pages. Production release requires the exact current deployed bundle and a canary on a fresh bid, a changed attachment and a BOQ with distinct buyer ATC. Existing same-hash header facts require a versioned replay rather than recertifying all live bids.
