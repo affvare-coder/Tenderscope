@@ -398,12 +398,18 @@ function attachmentSpecCell(item,documents) {
 function mapLinkedSpecificationPreview(items,documents,checkedSources,csvMatched){
  if(!Array.isArray(items)||!items.length||csvMatched!==items.length||!Array.isArray(checkedSources))return items;
  const norm=v=>String(v||'').normalize('NFKC').toLowerCase();
+ const csvUrl=items[0].source_url, csvHash=items[0].source_hash;
+ if(!officialUrl(csvUrl)||!/[.]csv(?:[?#]|$)/i.test(csvUrl)||!/^[a-f0-9]{64}$/.test(csvHash||'')||
+    !documents.some(d=>d.official_url===csvUrl&&d.content_hash===csvHash&&d.availability==='available'))return items;
  const rows=new Map();
  for(const item of items){
-  const n=String(item.item_number||'').trim(), url=officialUrl(item.source_url);
-  if(!/^[1-9][0-9]*$/.test(n)||rows.has(n)||!url||!/[.]csv(?:[?#]|$)/i.test(url)||!String(item.name||'').trim())return items;
+  const n=String(item.item_number||'').trim();
+  if(!/^[1-9][0-9]*$/.test(n)||rows.has(n)||item.is_current===false||
+    item.source_url!==csvUrl||item.source_hash!==csvHash||!String(item.name||'').trim())return items;
   rows.set(n,item);
  }
+ const specLinks=new Set(documents.filter(d=>d.availability!=='removed'&&
+  (d.kind==='specification'||/\/OrderItem\/BoqDocument\//i.test(d.official_url||''))).map(d=>d.official_url));
  const previews=[];
  for(const d of checkedSources){
   if(d.kind!=='specification'||d.scan_complete!==true||d.limited===true||!Array.isArray(d.checked_pages)||!d.checked_pages.length||d.checked_pages.length>24||
@@ -419,37 +425,53 @@ function mapLinkedSpecificationPreview(items,documents,checkedSources,csvMatched
    }
   }
   if(!usable)continue;
-  const anchors=[];const ids=new Set();
+  const tableHeading=/^\s*(?:Sr[.]?\s*No[.]?|Serial\s+No[.]?|S[.]?\s*No[.]?)\s+Item\s+Name\s+Technical\s+Specifications?\b/im
+   .test(lines.slice(0,8).map(x=>x.line).join('\n'));
+  const anchors=[], numberedHeads=[];const ids=new Set();
   for(let i=0;i<lines.length;i++){
-   const entry=lines[i],h=entry.line.trimStart().match(/^([1-9][0-9]*)(?:[.)]\s*|\s+)(.*)$/);
+   const entry=lines[i],h=entry.line.trimStart().match(/^([1-9][0-9]*)(?:([.)])\s+|\s+)(.*)$/);
+   if(h?.[2])numberedHeads.push({n:h[1],start:i,marker:h[2]});
    const row=h&&rows.get(h[1]);if(!row)continue;
    const expected=norm(row.name).trim().split(/\s+/), chunks=[];
    for(let j=i;j<Math.min(i+3,lines.length)&&lines[j].page===entry.page;j++){
-    const raw=j===i?h[2]:lines[j].line;
-    if(j>i&&/^\s*[1-9][0-9]*(?:[.)]\s*|\s+)/.test(raw))break;
+    const raw=j===i?h[3]:lines[j].line;
+    if(j>i&&/^\s*[1-9][0-9]*(?:[.)]\s+|\s+)/.test(raw))break;
     for(const word of raw.matchAll(/\S+/g))chunks.push({word:word[0],line:j,end:(word.index||0)+word[0].length,raw});
     if(chunks.length>=expected.length)break;
    }
    if(chunks.length<expected.length||!expected.every((w,j)=>w===norm(chunks[j].word)))continue;
    if(ids.has(h[1])){usable=false;break;}
    ids.add(h[1]);
-   const tail=chunks[expected.length-1];
-   anchors.push({n:h[1],start:i,end:tail.line,rest:tail.raw.slice(tail.end).trimStart(),page:entry.page});
+   const tail=chunks[expected.length-1], remainder=tail.raw.slice(tail.end);
+   if(remainder.trim()&&!tableHeading)continue;
+   anchors.push({n:h[1],start:i,end:tail.line,rest:remainder.trimStart(),page:entry.page});
   }
-  if(!usable||anchors.length!==items.length||!anchors.every((x,i)=>Number(x.n)===i+1))continue;
+  if(!usable)continue;
+  // Partial previews require a complete, unique sequence of printed headings.
+  // A title mismatch can end the preceding row but cannot supply its own text.
+  const full=anchors.length===items.length&&anchors.every((x,i)=>Number(x.n)===i+1);
+  const partial=!tableHeading&&specLinks.size===1&&specLinks.has(d.url)&&numberedHeads.length===items.length&&
+   numberedHeads.every((head,i)=>Number(head.n)===i+1&&head.marker===numberedHeads[0].marker);
+  if(!full&&!partial)continue;
+  const boundaries=full?anchors:numberedHeads;
   const mapped=new Map();
-  for(const [i,a] of anchors.entries()){
-   const end=anchors[i+1]?.start??lines.length;
+  for(const a of anchors){
+   const offset=Number(a.n)-1;
+   if(boundaries[offset]?.start!==a.start)continue;
+   const end=boundaries[offset+1]?.start??lines.length;
    const wording=[a.rest,...lines.slice(a.end+1,end).map(x=>x.line)].join('\n').trim();
    if(!wording||wording.length>6000){usable=false;break;}
    mapped.set(a.n,{specification:wording,spec_url:d.url,spec_sha:d.sha,spec_page:a.page,
     spec_end_page:lines[end-1]?.page||a.page,pdf_extracted:true,specification_verified:false});
   }
-  if(usable)previews.push(mapped);
+  if(usable&&mapped.size)previews.push(mapped);
  }
  if(previews.length!==1)return items;
- return items.map(i=>i.specification_verified||i.spec_url?i:{...i,
-  boq_specification:i.boq_specification??i.specification??null,...previews[0].get(String(i.item_number))});
+ return items.map(i=>{
+  const preview=previews[0].get(String(i.item_number).trim());
+  return i.specification_verified||i.spec_url||!preview?i:{...i,
+   boq_specification:i.boq_specification??i.specification??null,...preview};
+ });
 }
 function productsPanel(items,documents=[],bid=null) {
  const completeness=typeof window!=='undefined'&&window.TenderScopeDocs?.assessBoqCompleteness

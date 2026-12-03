@@ -45,8 +45,9 @@ test('CSV and PDF wording never substitute for one another; stale PDF evidence s
 
 test('numbered PDF preview matches full CSV name and preserves contiguous pages without certifying',()=>{
  const csv='https://mkp.gem.gov.in/official.csv',url='https://mkp.gem.gov.in/view-spec.pdf',sha='a'.repeat(64);
- const rows=[{item_number:1,name:'Glove 7.5',source_url:csv,specification:'CSV one'},{item_number:2,name:'Catheter curved',source_url:csv,specification:'CSV two'}];
- const docs=[{official_url:url,content_hash:sha,availability:'available'}];
+ const csvHash='b'.repeat(64);
+ const rows=[{item_number:1,name:'Glove 7.5',source_url:csv,source_hash:csvHash,specification:'CSV one'},{item_number:2,name:'Catheter curved',source_url:csv,source_hash:csvHash,specification:'CSV two'}];
+ const docs=[{official_url:url,kind:'specification',content_hash:sha,availability:'available'},{official_url:csv,content_hash:csvHash,availability:'available'}];
  const source={kind:'specification',url,sha,scan_complete:true,checked_pages:[
   {page:1,section:{text:'Technical Specification\n1. Glove 7.5\nSterile.\n2. Catheter\ncurved\n2 lumens.'}},
   {page:2,section:{text:'Technical Specification\nExact casing and spacing.'}}
@@ -56,9 +57,41 @@ test('numbered PDF preview matches full CSV name and preserves contiguous pages 
  assert.equal(out[1].boq_specification,'CSV two');assert.equal(out[1].spec_end_page,2);
  assert.equal(out[1].specification_verified,false);
  assert.equal(mapLinkedSpecificationPreview(rows,docs,[source],1),rows);
- assert.equal(mapLinkedSpecificationPreview(rows,[{...docs[0],content_hash:'b'.repeat(64)}],[source],2),rows);
+ assert.equal(mapLinkedSpecificationPreview(rows,[{...docs[0],content_hash:'b'.repeat(64)},docs[1]],[source],2),rows);
  const duplicate={...source,checked_pages:[...source.checked_pages.slice(0,1),{page:2,section:{text:'2. Catheter curved Duplicate.'}}]};
  assert.equal(mapLinkedSpecificationPreview(rows,docs,[duplicate],2),rows);
  const truncated={...source,checked_pages:[...source.checked_pages.slice(0,1),{page:2,section:{text:'Part',truncated:true}}]};
  assert.equal(mapLinkedSpecificationPreview(rows,docs,[truncated],2),rows);
+});
+
+test('partial PDF preview stops at mismatched headings and excludes ambiguous numbering',()=>{
+ const csv='https://mkp.gem.gov.in/official.csv',url='https://mkp.gem.gov.in/view-spec.pdf';
+ const csvHash='b'.repeat(64), sha='a'.repeat(64);
+ const rows=['Glove 7.5','Needle 16 mm','Scissors'].map((name,i)=>({
+  item_number:i+1,name,source_url:csv,source_hash:csvHash,specification:'CSV '+(i+1)
+ }));
+ const docs=[
+  {official_url:url,kind:'specification',content_hash:sha,availability:'available'},
+  {official_url:csv,content_hash:csvHash,availability:'available'}
+ ];
+ const fixture=body=>({kind:'specification',url,sha,scan_complete:true,checked_pages:[
+  {page:1,section:{text:body}}
+ ]});
+ const text='1. Glove 7.5\nSterile.\n2. Needle 17 mm\nNeedle has two points.\n3. Scissors curved\nSteel.';
+ const out=mapLinkedSpecificationPreview(rows,docs,[fixture(text)],3);
+ assert.equal(out[0].specification,'Sterile.');
+ assert.equal(out[0].boq_specification,'CSV 1');
+ assert.equal(out[0].specification_verified,false);
+ assert.equal(out[1],rows[1]);
+ assert.equal(out[2],rows[2]);
+ const nested=text.replace('Sterile.','Sterile.\n2. Subordinate requirement');
+ assert.equal(mapLinkedSpecificationPreview(rows,docs,[fixture(nested)],3),rows);
+ assert.equal(mapLinkedSpecificationPreview(rows,docs,[fixture(text+'\n4. Extra item')],3),rows);
+ assert.equal(mapLinkedSpecificationPreview(rows,[docs[0],{...docs[1],content_hash:sha}],[fixture(text)],3),rows);
+ const competing=[...docs,{...docs[0],official_url:'https://mkp.gem.gov.in/other-spec.pdf'}];
+ assert.equal(mapLinkedSpecificationPreview(rows,competing,[fixture(text)],3),rows);
+ const header='Sr.\nNo.\nItem Name Technical Specification\n';
+ assert.equal(mapLinkedSpecificationPreview(rows,docs,[fixture(header+text)],3),rows);
+ const table=header+'1 Glove 7.5 Sterile.\n2 Needle 16 mm Single use.\n3 Scissors Steel.';
+ assert.equal(mapLinkedSpecificationPreview(rows,docs,[fixture(table)],3)[2].specification,'Steel.');
 });
