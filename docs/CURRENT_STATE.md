@@ -1,4 +1,14 @@
-# Current state — 4 December 2026, 00:08 IST
+# Current state — 4 December 2026, 00:23 IST
+
+## BOQ preview and overnight discovery
+
+- [PR #46](https://github.com/affvare-coder/Tenderscope/pull/46) at `694aeb3e5903b4f8379cf7592c69f8f481527d8b` renders individually matched buyer specification rows when the hash-pinned PDF proves a complete, unique sequence of printed item headings. Every preview stops at the next heading even if that title differs. Competing attachments, missing pages and repeated item numbering gate the partial path.
+- Pinned evidence replay confirmed **10/10** provisional buyer PDF rows for GEM/2026/B/8315047, **7/12** for GEM/2026/B/8318230, and **0/13** for GEM/2026/B/8320609, where subordinate clauses reuse item numbering. No new certified rows. [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/47178507253), 158 local tests and the build passed. The PR remains staged. Today's cross-checks use cached buyer PDFs and previously acquired official CSV evidence.
+- The new dental candidate GEM/2026/B/8336335 has **192 extracted rows**, no independently matched CSV count and an unverified buyer specification attachment. The fresh-source replay kept full certification blocked. GEM/2026/B/8325283 and GEM/2026/B/8348998 have distinct listed ATC documents and zero certified rows. Current GeM CSV/PDF retrieval for the dental case and a changed attachment case remain open release checks.
+- At 00:16 IST, worker v41 request `42707` reported `listing_headers` after 2.85 seconds for the December 2 publication continuation. Page nine and its eight completed pages were preserved. The December 3 continuation remained on page two at 00:22 IST. The 00:20 request `42708` checkpointed other discovery work and a new listing was recorded in the same period. December 1–3 ordered-window coverage remains unproven.
+- Project A was **466,857,107 bytes** at 00:21 IST, with **18,142,893 bytes** of ingestion headroom and all six saved bids present.
+
+## Prior checkpoint — 4 December 2026, 00:08 IST
 
 ## Phase 1 recovery and GeM publication diagnostics
 
