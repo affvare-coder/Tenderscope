@@ -150,17 +150,31 @@ function reviewClock(t) {
   if(end===null)return 'Publication time unverified';
   return (t.representation_ends_at?'Filing target from bid':'72-hour review target')+' · '+stamp(new Date(end));
 }
-function planningFromEmd(t) {
-  return t.estimated_value_inr==null && Number.isFinite(Number(t.emd_inr)) && Number(t.emd_inr)>0;
+function reviewedFact(review,key) {
+  const f=review?.facts?.[key];
+  return f && typeof f.value==='string' && f.value.trim() && typeof f.quote==='string' && f.quote.trim() && buyerPage(review,f.page) ? f : null;
 }
-function displayValue(t) {return planningFromEmd(t)?Number(t.emd_inr)*30:t.estimated_value_inr;}
-function valueLabel(t) {
-  if(planningFromEmd(t))return 'Estimate · EMD × 30';
-  const basis = String(t.value_basis || '').toLowerCase();
-  if (t.estimated_value_inr == null || basis === 'unavailable') return 'Bid value';
-  if (!basis) return 'Value · basis unverified';
-  if (/^(buyer_declared|published|official|buyer|buyer_published|published_value|official_bid_value)$/.test(basis)) return 'Buyer published value';
-  return basis === 'indicative' || /estimate|emd|turnover/.test(basis) ? 'TenderScope planning estimate' : 'Value · basis unverified';
+function officialAmount(fact) {
+  const match=fact?.value?.trim().match(/^(?:₹|INR|Rs[.]?\s*)?\s*(\d[\d,]*(?:[.]\d+)?)\s*(lakh|lac|crore)?$/i);
+  if(!match)return null;
+  const value=Number(match[1].replace(/,/g,''))*(match[2]?(match[2].toLowerCase()==='crore'?1e7:1e5):1);
+  return Number.isFinite(value)&&value>=0?value:null;
+}
+function verifiedBidValue(t,review=S.buyerReviews.get(t.id)) {
+  const valueFact=reviewedFact(review,'bid_value'), declared=officialAmount(valueFact);
+  if(declared>0)return {label:'Buyer published value',amount:declared,fact:valueFact};
+  const basis=String(t.value_basis||'').toLowerCase(), stored=Number(t.estimated_value_inr);
+  if(Number.isFinite(stored)&&stored>0&&/^(buyer_declared|published|official|buyer|buyer_published|published_value|official_bid_value)$/.test(basis))return {label:'Buyer published value',amount:stored};
+  const amountFact=reviewedFact(review,'emd'), rateFact=reviewedFact(review,'emd_rate');
+  const rawRate=rateFact?.value.trim().match(/^(\d{1,2}(?:[.]\d+)?)\s*%$/);
+  const amount=officialAmount(amountFact), rate=rawRate?Number(rawRate[1]):null;
+  const value=rate>0&&amount>0?amount*100/rate:null;
+  if(value!=null&&Number.isFinite(value)&&value<=Number.MAX_SAFE_INTEGER)return {label:'Estimate · EMD ÷ '+rate+'%',amount:Math.round(value),fact:rateFact};
+  return {label:'Bid value',amount:null};
+}
+function reviewedDecisionText(review,key) {
+  const fact=reviewedFact(review,key);
+  return fact ? fact.value : 'Not yet verified';
 }
 function changeLabel(code) {
   const labels = { STATUS_CHANGED: 'Status changed', CLOSING_DATE_CHANGED: 'Closing date changed', OPENING_DATE_CHANGED: 'Opening date changed', BID_DOCUMENT_CHANGED: 'Bid document changed', ATC_CHANGED: 'ATC changed', BOQ_CHANGED: 'BOQ changed', SPECIFICATION_CHANGED: 'Specification changed', CORRIGENDUM: 'Corrigendum recorded', NEW_BID: 'New bid detected', BID_UPDATED: 'Bid updated', UPDATED: 'Bid updated', DEADLINE_EXTENDED: 'Deadline extended', EXTENDED: 'Deadline extended', DEADLINE_CHANGED: 'Deadline changed', DEADLINE_SHORTENED: 'Deadline brought forward', DOCUMENT_ADDED: 'Document added', DOCUMENT_CHANGED: 'Document changed', DOCUMENT_UPDATED: 'Document updated', DOCUMENT_REMOVED: 'Document removed', CLOSED_PENDING_VERIFICATION: 'Deadline passed · verify', CANCELLED: 'Bid cancelled', OPENED: 'Bid opened', EXPIRED: 'Expiry confirmed', REOPENED: 'Bid reopened' };
@@ -368,15 +382,74 @@ function locationPanel(t) {
  const evidence=t.location_evidence||{},verified=evidence.verification==='OFFICIAL_FACT';
  return `<section class="detail-section location-evidence"><h3>Delivery location</h3><p><strong>${esc(t.location||'Not recorded')}</strong></p><p class="section-note">${verified?'Official location field checked':'Location needs verification against the official delivery details'}${evidence.observed_at?' · '+esc(stamp(evidence.observed_at)):''}</p>${sourceLink(evidence.source_url||t.source_url,'Open location source ↗','timeline-source')}</section>`;
 }
-function attachmentSpecCell(item) {
- const spec=esc(item.specification||'Not specified');
+function attachmentSpecCell(item,documents) {
+ const spec=esc(item.specification||'');
+ const pinned=/^[a-f0-9]{64}$/.test(item.spec_sha||'') && documents.some(d=>d.official_url===item.spec_url&&d.availability==='available'&&d.content_hash===item.spec_sha);
  const schedule=sourceLink(item.source_url,'Official BOQ ↗','timeline-source');
- if(!item.spec_url || !Number.isInteger(item.spec_page) || item.spec_page<1)return '<small>PDF row mapping pending</small>'+schedule;
+ if(!pinned || !spec || !Number.isInteger(item.spec_page) || item.spec_page<1)return '<small>Current PDF row evidence pending</small>'+schedule;
  const url=officialUrl(item.spec_url);
  const source=url?sourceLink(url+'#page='+item.spec_page,'Buyer PDF p. '+item.spec_page+' · BOQ item '+esc(item.item_number)+' ↗','timeline-source'):'';
  const condition=item.buyer_condition?'<small><b>Buyer compliance condition</b> '+esc(item.buyer_condition)+'</small>':'';
  const question=item.source_question?'<small><b>Buyer clarification needed</b> '+esc(item.source_question)+'</small>':'';
- return (item.pdf_extracted?'<small>Extracted PDF text · verification pending</small>':'')+spec+condition+question+'<small>'+source+' · '+schedule+'</small>';
+ return (item.specification_verified===true?'<small>Source-matched PDF wording</small>':'<small>Extracted PDF text · verification pending</small>')+spec+condition+question+'<small>'+source+' · '+schedule+'</small>';
+}
+// This is a bidder-facing preview, not a review or compliance proof.
+// Preserve literal text from the checked, hash-pinned attachment. No fuzzy matches.
+function mapLinkedSpecificationPreview(items,documents,checkedSources,csvMatched){
+ if(!Array.isArray(items)||!items.length||csvMatched!==items.length||!Array.isArray(checkedSources))return items;
+ const norm=v=>String(v||'').normalize('NFKC').toLowerCase();
+ const rows=new Map();
+ for(const item of items){
+  const n=String(item.item_number||'').trim(), url=officialUrl(item.source_url);
+  if(!/^[1-9][0-9]*$/.test(n)||rows.has(n)||!url||!/[.]csv(?:[?#]|$)/i.test(url)||!String(item.name||'').trim())return items;
+  rows.set(n,item);
+ }
+ const previews=[];
+ for(const d of checkedSources){
+  if(d.kind!=='specification'||d.scan_complete!==true||d.limited===true||!Array.isArray(d.checked_pages)||!d.checked_pages.length||d.checked_pages.length>24||
+    !/^[a-f0-9]{64}$/.test(d.sha||'')||!officialUrl(d.url)||
+    !documents.some(x=>x.official_url===d.url&&x.content_hash===d.sha&&x.availability==='available'))continue;
+  const lines=[];
+  let usable=true;
+  for(const [i,p] of d.checked_pages.entries()){
+   if(p.page!==i+1||p.needs_image_review===true||!p.section?.text||p.section.truncated===true){usable=false;break;}
+   for(const [j,line] of p.section.text.split(/\r?\n/).entries()){
+    if(j===0&&/^(?:technical )?specifications?$/i.test(line.trim()))continue;
+    lines.push({page:p.page,line});
+   }
+  }
+  if(!usable)continue;
+  const anchors=[];const ids=new Set();
+  for(let i=0;i<lines.length;i++){
+   const entry=lines[i],h=entry.line.trimStart().match(/^([1-9][0-9]*)(?:[.)]\s*|\s+)(.*)$/);
+   const row=h&&rows.get(h[1]);if(!row)continue;
+   const expected=norm(row.name).trim().split(/\s+/), chunks=[];
+   for(let j=i;j<Math.min(i+3,lines.length)&&lines[j].page===entry.page;j++){
+    const raw=j===i?h[2]:lines[j].line;
+    if(j>i&&/^\s*[1-9][0-9]*(?:[.)]\s*|\s+)/.test(raw))break;
+    for(const word of raw.matchAll(/\S+/g))chunks.push({word:word[0],line:j,end:(word.index||0)+word[0].length,raw});
+    if(chunks.length>=expected.length)break;
+   }
+   if(chunks.length<expected.length||!expected.every((w,j)=>w===norm(chunks[j].word)))continue;
+   if(ids.has(h[1])){usable=false;break;}
+   ids.add(h[1]);
+   const tail=chunks[expected.length-1];
+   anchors.push({n:h[1],start:i,end:tail.line,rest:tail.raw.slice(tail.end).trimStart(),page:entry.page});
+  }
+  if(!usable||anchors.length!==items.length||!anchors.every((x,i)=>Number(x.n)===i+1))continue;
+  const mapped=new Map();
+  for(const [i,a] of anchors.entries()){
+   const end=anchors[i+1]?.start??lines.length;
+   const wording=[a.rest,...lines.slice(a.end+1,end).map(x=>x.line)].join('\n').trim();
+   if(!wording||wording.length>6000){usable=false;break;}
+   mapped.set(a.n,{specification:wording,spec_url:d.url,spec_sha:d.sha,spec_page:a.page,
+    spec_end_page:lines[end-1]?.page||a.page,pdf_extracted:true,specification_verified:false});
+  }
+  if(usable)previews.push(mapped);
+ }
+ if(previews.length!==1)return items;
+ return items.map(i=>i.specification_verified||i.spec_url?i:{...i,
+  boq_specification:i.boq_specification??i.specification??null,...previews[0].get(String(i.item_number))});
 }
 function productsPanel(items,documents=[],bid=null) {
  const completeness=typeof window!=='undefined'&&window.TenderScopeDocs?.assessBoqCompleteness
@@ -390,18 +463,18 @@ function productsPanel(items,documents=[],bid=null) {
  const links=[...new Set(specifications.map(d=>d.official_url))];
  const attachmentNote=links.length&&items.some(i=>/^\s*(as per|see|refer to)\b/i.test(i.specification||''))?'<p class="section-note">Some rows refer to a separate buyer specification. '+links.map((url,i)=>sourceLink(url,'Open buyer attachment '+(i+1)+' ↗','timeline-source')).join(' · ')+'</p>':'';
  const current=items.filter(item=>item.is_current!==false && !isAnonymousScheduleLabel(item.name) && officialUrl(item.source_url) && item.source_hash && documents.some(d=>d.official_url===item.source_url && d.availability==='available' && d.content_hash===item.source_hash));
- if(!current.length)return note+'<p class="section-note">Product list not yet verified. Read the official BOQ below for item quantities, packs and specifications.</p>';
+ if(!current.length)return note+'<p class="section-note">Product list not yet verified. Check the official bid, any linked BOQ and View Specification. A category bid may not publish a separate CSV.</p>';
  const csvMatched=bid?.csv_rows_matched===current.length && bid?.expected_item_count_evidence?.count===current.length;
  const rowStatus=csvMatched && !completeness?.ready
   ? `<p class="section-note" role="status"><strong>Official CSV rows matched · ${current.length}/${current.length}</strong>. Item names, quantities, units and CSV wording match the recorded GeM schedule. Check the buyer specifications and ATC before final sign-off.</p>`
   : note+`<p class="section-note">${current.length} items extracted from current official documents. ${completeness?.ready?'All rows reconciled with the official source.':'Full BOQ and attachment completeness still need checking. Blank fields await source verification.'}</p>`;
  current.sort((a,b)=>String(a.item_number||'').localeCompare(String(b.item_number||''),'en',{numeric:true}));
- return rowStatus+`${attachmentNote}<div class="products-table-wrap"><table class="products-table"><thead><tr><th>Item / PVMS / NIV</th><th>Qty / unit</th><th>Pack</th><th>BOQ wording</th><th>Buyer PDF specification</th></tr></thead><tbody>${current.map(item=>`<tr><td><strong>${esc(item.item_number)}. ${esc(item.name)}</strong>${item.pvms||item.niv?`<small>${item.pvms?'PVMS: '+esc(item.pvms):''}${item.pvms&&item.niv?' · ':''}${item.niv?'NIV: '+esc(item.niv):''}</small>`:''}</td><td>${esc(item.quantity??'Not specified')}<small>${esc(item.unit||'Not specified')}</small></td><td>${esc(item.pack||'Unverified')}</td><td class="buyer-specification">${esc((item.boq_specification??(item.spec_url?'See official BOQ':item.specification))||'Not specified')}</td><td class="buyer-specification">${attachmentSpecCell(item)}</td></tr>`).join('')}</tbody></table></div>`;
+ return rowStatus+`${attachmentNote}<div class="products-table-wrap"><table class="products-table"><thead><tr><th>Item / PVMS / NIV</th><th>Qty / unit</th><th>Pack</th><th>Official CSV / BOQ wording</th><th>View Specification PDF</th></tr></thead><tbody>${current.map(item=>`<tr><td><strong>${esc(item.item_number)}. ${esc(item.name)}</strong>${item.pvms||item.niv?`<small>${item.pvms?'PVMS: '+esc(item.pvms):''}${item.pvms&&item.niv?' · ':''}${item.niv?'NIV: '+esc(item.niv):''}</small>`:''}</td><td>${esc(item.quantity??'Not specified')}<small>${esc(item.unit||'Not specified')}</small></td><td>${esc(item.pack||'Unverified')}</td><td class="buyer-specification">${esc(item.boq_specification||'Open original source row')}${sourceLink(item.source_url,'Official row source ↗','timeline-source')}</td><td class="buyer-specification">${attachmentSpecCell(item,documents)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 const reviewLabels = {
   item:'Buyer item and quantity', consignee:'Consignee', bidder:'Bidder turnover', oem:'OEM turnover',
   turnover_method:'Turnover verification', mse:'MSE relaxation', startup:'Startup relaxation',
-  ra:'Reverse auction', evaluation:'Award method', emd:'EMD', exemption:'Trader / OEM EMD exemption',
+  ra:'Bid to RA', evaluation:'Evaluation method', emd:'EMD', bid_value:'Bid value', emd_rate:'EMD rate', pac:'PAC', ra_rule:'Reverse auction rule', ranking:'H1 / L1 ranking', ra_elimination:'RA elimination', exemption:'Trader / OEM EMD exemption',
   precedence:'Specification precedence', undertaking:'Stamp paper / undertaking', beneficiary:'EMD / ePBG beneficiary',
   epbg:'ePBG', mii:'Make in India preference'
 };
@@ -451,7 +524,7 @@ function bidderChecks(review, compact=false) {
   const summaryKeys=['bidder','oem','turnover_method','ra','evaluation','emd'];
   if (!review?.facts || !buyerPage(review,1)) {
     const message=review && review.facts===null?'Bid documents changed. Review eligibility again.':'Eligibility and buyer-added terms await source review.';
-    return compact?'':`<p class="section-note">${message}</p>`;
+    return compact?'':`<p class="section-note">${message}</p><dl class="bidder-facts">${['ra','evaluation','emd','emd_rate','bid_value','pac','ranking','ra_rule','ra_elimination'].map(k=>'<div><dt>'+esc(reviewLabels[k])+'</dt><dd>Unverified</dd></div>').join('')}</dl>`;
   }
   const facts = review.facts;
   if (compact) {
@@ -465,7 +538,7 @@ function bidderChecks(review, compact=false) {
     return `<div><dt>${esc(reviewLabels[key])}</dt><dd>${href?`${esc(f.value)} <a href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(f.quote)}">${esc(f.section)} · p. ${f.page} ↗</a>`:'Unverified'}</dd></div>`;
   }).join('');
   const flags=['exemption','precedence','undertaking'];
-  return `<p class="section-note">Buyer PDF reviewed ${esc(stamp(review.reviewed_at))}. Linked ATCs and subsequent corrigenda require a separate check.</p><dl class="bidder-facts">${rows(['item','consignee',...summaryKeys,'mse','startup'])}</dl><h4>Vendor disqualification &amp; ATC watchlist</h4><dl class="bidder-facts">${rows(flags)}${rows(['beneficiary','epbg','mii'])}</dl><details><summary>Exact buyer wording</summary>${flags.filter(k=>facts[k]?.quote&&buyerPage(review,facts[k].page)).map(k=>`<p><strong>${esc(facts[k].section)}</strong> · “${esc(facts[k].quote)}”</p>`).join('')}</details>`;
+  return `<p class="section-note">Buyer PDF reviewed ${esc(stamp(review.reviewed_at))}. Linked ATCs and subsequent corrigenda require a separate check.</p><dl class="bidder-facts">${rows(['item','consignee',...summaryKeys,'emd_rate','bid_value','pac','ranking','ra_rule','ra_elimination','mse','startup'])}</dl><h4>Vendor disqualification &amp; ATC watchlist</h4><dl class="bidder-facts">${rows(flags)}${rows(['beneficiary','epbg','mii'])}</dl><details><summary>Exact buyer wording</summary>${flags.filter(k=>facts[k]?.quote&&buyerPage(review,facts[k].page)).map(k=>`<p><strong>${esc(facts[k].section)}</strong> · “${esc(facts[k].quote)}”</p>`).join('')}</details>`;
 }
 async function loadBuyerReviews() {
   const request=S.requestId, ids=S.all.map(t=>t.id).filter(id=>/^[a-f0-9-]{36}$/i.test(id));
@@ -482,7 +555,8 @@ function card(t) {
   const countdown = state === 'CLOSED_PENDING_VERIFICATION' ? 'Verification pending' : !active(t) ? lifecycleLabel(t) : !verified ? 'Time pending' : h === null ? 'Date pending' : h < 1 ? 'Less than 1h left' : h < 24 ? `${Math.ceil(h)}h remaining` : `${Math.ceil(h / 24)} days remaining`;
   const urgent = active(t) && verified && h !== null && h <= 72;
   const category = t.subcategory || t.category || 'Healthcare';
-  return `<article class="tender-card"><div class="card-top"><div><div class="bid-meta"><span class="bid-no">${esc(t.bid_number)}</span><span class="bid-dot" aria-hidden="true"></span><span class="category-label">${esc(category)}</span></div><h3><button class="title-button" data-action="detail" data-id="${esc(t.id)}">${esc(t.title)}</button></h3><div class="buyer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M15 9h.01M9 13h.01M15 13h.01M10 21v-4h4v4"/></svg><span>${esc(t.buyer || 'Buyer not recorded')}</span>${t.location ? `<span class="buyer-separator" aria-hidden="true">·</span><span>${esc(t.location)}</span>` : ''}</div></div><div class="deadline ${urgent ? 'urgent' : !active(t) ? 'pending' : ''}"><span class="deadline-label">Closing date</span><strong>${esc(deadline(t))}</strong><small>${urgent ? '<span aria-hidden="true">◷</span>' : ''}${esc(countdown)}</small></div></div><div class="badges"><span class="badge ${active(t) ? 'verified' : 'pending'}">${esc(lifecycleLabel(t))}</span>${defence(t) ? '<span class="badge defence">Defence</span>' : ''}${t.priority ? `<span class="badge ${String(t.priority).startsWith('A1') ? 'a1' : 'a2'}">Priority ${esc(t.priority)}</span>` : ''}<span class="badge ${verified ? 'verified' : 'pending'}">${verified ? 'Exact deadline verified' : 'Closing time pending'}</span>${extended(t) ? `<span class="badge extended">Deadline extended${Number(t.extension_count) > 0 ? ` · ${Number(t.extension_count)}` : ''}</span>` : ''}${recentlyDiscovered(t) ? '<span class="badge">Published · 24 hours</span>' : ''}</div>${extended(t) ? `<div class="extension-line"><strong>Extension recorded</strong><span>Previous: ${esc(stamp(t.previous_deadline))}</span><span>Current: ${esc(deadline(t))}</span></div>` : ''}${risk ? `<div class="risk-line">${esc(risk)}</div>` : ''}${bidderChecks(S.buyerReviews.get(t.id),true)}${productPreview(t)}<div class="card-bottom"><div class="card-facts"><div class="mini-fact"><span>${esc(valueLabel(t))}</span><strong class="${displayValue(t) == null ? 'not-published' : ''}">${money(displayValue(t))}</strong></div><div class="mini-fact"><span>EMD</span><strong class="${t.emd_inr == null ? 'not-published' : ''}">${money(t.emd_inr)}</strong></div><div class="mini-fact"><span>Bid to RA</span><strong>${esc(t.bid_to_ra ?? 'Not verified')}</strong></div></div><div class="card-actions"><button type="button" class="btn ghost" data-save-bid="${esc(t.bid_number)}">Save bid</button><button class="btn ai" data-action="ai" data-id="${esc(t.id)}" title="Match products, contact OEMs, prepare documents or represent a bid">✦ Ask AI</button>${sourceLink(t.source_url, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M21 3 10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></svg><span class="sr-only">Open official GeM source</span>', 'btn source-mini')}<button class="btn primary" data-action="detail" data-id="${esc(t.id)}">View bid <span aria-hidden="true">↗</span></button></div></div><div class="record-meta">${S.view==='representation'?'<strong>'+esc(reviewClock(t))+'</strong>':''}<span>Published ${formatDate(t.published_at)}</span><span>Source checked ${esc(stamp(t.last_source_checked_at || t.last_observed_at))}</span>${updated(t) ? `<span>${esc(changeLabel(eventCode(t)))}</span>` : ''}</div></article>`;
+  const review=S.buyerReviews.get(t.id), value=verifiedBidValue(t,review);
+  return `<article class="tender-card"><div class="card-top"><div><div class="bid-meta"><span class="bid-no">${esc(t.bid_number)}</span><span class="bid-dot" aria-hidden="true"></span><span class="category-label">${esc(category)}</span></div><h3><button class="title-button" data-action="detail" data-id="${esc(t.id)}">${esc(t.title)}</button></h3><div class="buyer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M15 9h.01M9 13h.01M15 13h.01M10 21v-4h4v4"/></svg><span>${esc(t.buyer || 'Buyer not recorded')}</span>${t.location ? `<span class="buyer-separator" aria-hidden="true">·</span><span>${esc(t.location)}${t.location_evidence?.verification==='OFFICIAL_FACT'?'':' · unverified'}</span>` : ''}</div></div><div class="deadline ${urgent ? 'urgent' : !active(t) ? 'pending' : ''}"><span class="deadline-label">Closing date</span><strong>${esc(deadline(t))}</strong><small>${urgent ? '<span aria-hidden="true">◷</span>' : ''}${esc(countdown)}</small></div></div><div class="badges"><span class="badge ${active(t) ? 'verified' : 'pending'}">${esc(lifecycleLabel(t))}</span>${defence(t) ? '<span class="badge defence">Defence</span>' : ''}${t.priority ? `<span class="badge ${String(t.priority).startsWith('A1') ? 'a1' : 'a2'}">Priority ${esc(t.priority)}</span>` : ''}<span class="badge ${verified ? 'verified' : 'pending'}">${verified ? 'Exact deadline verified' : 'Closing time pending'}</span>${extended(t) ? `<span class="badge extended">Deadline extended${Number(t.extension_count) > 0 ? ` · ${Number(t.extension_count)}` : ''}</span>` : ''}${recentlyDiscovered(t) ? '<span class="badge">Published · 24 hours</span>' : ''}</div>${extended(t) ? `<div class="extension-line"><strong>Extension recorded</strong><span>Previous: ${esc(stamp(t.previous_deadline))}</span><span>Current: ${esc(deadline(t))}</span></div>` : ''}${risk ? `<div class="risk-line">${esc(risk)}</div>` : ''}${bidderChecks(S.buyerReviews.get(t.id),true)}${productPreview(t)}<div class="card-bottom"><div class="card-facts"><div class="mini-fact"><span>${esc(value.label)}</span><strong class="${value.amount==null?'not-published':''}">${money(value.amount)}</strong></div><div class="mini-fact"><span>EMD</span><strong>${esc(reviewedDecisionText(review,'emd'))}</strong></div><div class="mini-fact"><span>Bid to RA</span><strong>${esc(reviewedDecisionText(review,'ra'))}</strong></div></div><div class="card-actions"><button type="button" class="btn ghost" data-save-bid="${esc(t.bid_number)}">Save bid</button><button class="btn ai" data-action="ai" data-id="${esc(t.id)}" title="Match products, contact OEMs, prepare documents or represent a bid">✦ Ask AI</button>${sourceLink(t.source_url, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M21 3 10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></svg><span class="sr-only">Open official GeM source</span>', 'btn source-mini')}<button class="btn primary" data-action="detail" data-id="${esc(t.id)}">View bid <span aria-hidden="true">↗</span></button></div></div><div class="record-meta">${S.view==='representation'?'<strong>'+esc(reviewClock(t))+'</strong>':''}<span>Published ${formatDate(t.published_at)}</span><span>Source checked ${esc(stamp(t.last_source_checked_at || t.last_observed_at))}</span>${updated(t) ? `<span>${esc(changeLabel(eventCode(t)))}</span>` : ''}</div></article>`;
 }
 function render() {
   $('viewHeading').textContent = VIEW[S.view][0];
@@ -575,8 +649,8 @@ async function openBid(id, { updateLocation = true, preserveView = false } = {})
   const request = ++S.detailRequest;
   $('detailBidNo').textContent = t.bid_number;
   $('detailTitle').textContent = t.title;
-  const isEstimate = valueLabel(t) === 'TenderScope planning estimate';
-  $('detailBody').innerHTML = `<div class="detail-actions"><button type="button" class="btn primary" data-save-bid="${esc(t.bid_number)}">Save bid</button><button type="button" class="btn ghost" data-action="refresh-detail" data-id="${esc(t.id)}">Refresh bid</button><button type="button" class="btn ghost" data-action="copy-link" data-id="${esc(t.id)}">Copy bid link</button>${sourceLink(t.source_url, 'Open official GeM bid ↗')}</div><p id="detailPackWarning" class="section-note" role="status"></p><p id="detailFeedback" class="section-note" role="status"></p><section class="detail-section"><h3>Representation review</h3><p>${esc(reviewClock(t))}. Confirm the filing window in your GeM seller dashboard.</p><div id="detailRepresentation" aria-live="polite">Checking official documents…</div></section><section class="detail-section bidder-checks"><h3>Go / No-Go eligibility</h3><div id="detailBuyerReview" aria-live="polite">Checking buyer evidence…</div></section>${t.analysis_summary ? `<section class="detail-section"><h3>Bid summary</h3><div class="detail-summary">${esc(t.analysis_summary)}</div></section>` : ''}<section class="detail-section"><h3>Products required</h3><div id="detailProducts" aria-live="polite"><p class="section-note">Loading product rows…</p></div></section>${locationPanel(t)}<section class="detail-section"><h3>Closing & source verification</h3><div class="card-grid"><div class="fact"><span>Status</span><strong>${esc(lifecycleLabel(t))}</strong></div><div class="fact"><span>Closing</span><strong>${esc(deadline(t))}</strong></div><div class="fact"><span>Bid to RA</span><strong>${esc(t.bid_to_ra ?? 'Not verified')}</strong></div><div class="fact"><span>${esc(valueLabel(t))}</span><strong>${money(displayValue(t))}</strong></div><div class="fact"><span>EMD</span><strong>${money(t.emd_inr)}</strong></div><div class="fact"><span>Last source check</span><strong>${esc(stamp(t.last_source_checked_at))}</strong></div><div class="fact"><span>Priority</span><strong>${esc(t.priority || 'Not assigned')}</strong></div><div class="fact"><span>PVMS</span><strong>${esc(t.pvms || 'Not specified')}</strong></div></div>${planningFromEmd(t)?'<p class="section-note">Planning estimate using the recorded EMD × 30. The buyer’s EMD percentage may differ.</p>':''}${isEstimate ? '<p class="section-note">TenderScope planning estimates are not buyer-declared contract values.</p>' : ''}${extended(t) ? `<div class="extension-line"><strong>${Number(t.extension_count) || 1} recorded extension(s)</strong><span>Previous deadline: ${esc(stamp(t.previous_deadline))}</span><span>Current deadline: ${esc(deadline(t))}</span></div>` : ''}${lifecycle(t) === 'CLOSED_PENDING_VERIFICATION' ? '<div class="risk-line">The recorded deadline has passed. This bid remains on verification watch until a source check confirms its status.</div>' : ''}</section>${list(t.risk_flags).length ? `<section class="detail-section"><h3>Risk flags</h3><div class="detail-risk">${list(t.risk_flags).map(risk => `<span class="badge pending">${esc(risk)}</span>`).join('')}</div></section>` : ''}${t.recommended_action ? `<section class="detail-section"><h3>Next action</h3><div class="detail-summary">${esc(t.recommended_action)}</div></section>` : ''}<section class="detail-section"><h3>Official documents</h3><div id="detailDocuments" aria-live="polite"><p class="section-note">Loading document records…</p></div></section><section class="detail-section"><details><summary>Recent changes</summary><div id="detailTimeline" aria-live="polite"><p class="section-note">Loading changes…</p></div></details></section><section class="detail-section"><details><summary>Document version history</summary><div id="detailVersions"><p class="section-note">Loading version records…</p></div></details></section><p class="private-channel">For private buyer messages and seller representations, check your GeM seller account.</p><section class="ai-panel"><h3>Ask AI · Your next step</h3><p>Make a compliance sheet, match OEMs, review restrictive clauses, draft a buyer clarification or prepare a justified representation. Start with this bid—no lengthy form.</p><button class="btn primary" data-action="ai" data-id="${esc(t.id)}">✦ Choose an action</button><a class="btn ghost" href="${t.bid_number==='GEM/2026/B/8300987'?'/assets/sample-medicine-compliance.docx':'/assets/sample-dental-compliance.docx'}" download>Sample Word draft ↓</a><button class="btn" data-action="prepare-docs" data-id="${esc(t.id)}">Edit Word compliance draft</button></section>`;
+  const initialValue=verifiedBidValue(t);
+  $('detailBody').innerHTML = `<div class="detail-actions"><button type="button" class="btn primary" data-save-bid="${esc(t.bid_number)}">Save bid</button><button type="button" class="btn ghost" data-action="refresh-detail" data-id="${esc(t.id)}">Refresh bid</button><button type="button" class="btn ghost" data-action="copy-link" data-id="${esc(t.id)}">Copy bid link</button>${sourceLink(t.source_url, 'Open official GeM bid ↗')}</div><p id="detailPackWarning" class="section-note" role="status"></p><p id="detailFeedback" class="section-note" role="status"></p><section class="detail-section"><h3>Representation review</h3><p>${esc(reviewClock(t))}. Confirm the filing window in your GeM seller dashboard.</p><div id="detailRepresentation" aria-live="polite">Checking official documents…</div></section><section class="detail-section bidder-checks"><h3>Go / No-Go eligibility</h3><div id="detailBuyerReview" aria-live="polite">Checking buyer evidence…</div></section>${t.analysis_summary ? `<section class="detail-section"><h3>Bid summary</h3><div class="detail-summary">${esc(t.analysis_summary)}</div></section>` : ''}<section class="detail-section"><h3>Products required</h3><div id="detailProducts" aria-live="polite"><p class="section-note">Loading product rows…</p></div></section>${locationPanel(t)}<section class="detail-section"><h3>Closing & source verification</h3><div class="card-grid"><div class="fact"><span>Status</span><strong>${esc(lifecycleLabel(t))}</strong></div><div class="fact"><span>Closing</span><strong>${esc(deadline(t))}</strong></div><div class="fact" id="detailDecisionValue"><span>${esc(initialValue.label)}</span><strong>${money(initialValue.amount)}</strong></div><div class="fact"><span>Last source check</span><strong>${esc(stamp(t.last_source_checked_at))}</strong></div><div class="fact"><span>Priority</span><strong>${esc(t.priority || 'Not assigned')}</strong></div><div class="fact"><span>PVMS</span><strong>${esc(t.pvms || 'Not specified')}</strong></div></div>${extended(t) ? `<div class="extension-line"><strong>${Number(t.extension_count) || 1} recorded extension(s)</strong><span>Previous deadline: ${esc(stamp(t.previous_deadline))}</span><span>Current deadline: ${esc(deadline(t))}</span></div>` : ''}${lifecycle(t) === 'CLOSED_PENDING_VERIFICATION' ? '<div class="risk-line">The recorded deadline has passed. This bid remains on verification watch until a source check confirms its status.</div>' : ''}</section>${list(t.risk_flags).length ? `<section class="detail-section"><h3>Risk flags</h3><div class="detail-risk">${list(t.risk_flags).map(risk => `<span class="badge pending">${esc(risk)}</span>`).join('')}</div></section>` : ''}${t.recommended_action ? `<section class="detail-section"><h3>Next action</h3><div class="detail-summary">${esc(t.recommended_action)}</div></section>` : ''}<section class="detail-section"><h3>Official documents</h3><div id="detailDocuments" aria-live="polite"><p class="section-note">Loading document records…</p></div></section><section class="detail-section"><details><summary>Recent changes</summary><div id="detailTimeline" aria-live="polite"><p class="section-note">Loading changes…</p></div></details></section><section class="detail-section"><details><summary>Document version history</summary><div id="detailVersions"><p class="section-note">Loading version records…</p></div></details></section><p class="private-channel">For private buyer messages and seller representations, check your GeM seller account.</p><section class="ai-panel"><h3>Ask AI · Your next step</h3><p>Make a compliance sheet, match OEMs, review restrictive clauses, draft a buyer clarification or prepare a justified representation. Start with this bid—no lengthy form.</p><button class="btn primary" data-action="ai" data-id="${esc(t.id)}">✦ Choose an action</button><a class="btn ghost" href="${t.bid_number==='GEM/2026/B/8300987'?'/assets/sample-medicine-compliance.docx':'/assets/sample-dental-compliance.docx'}" download>Sample Word draft ↓</a><button class="btn" data-action="prepare-docs" data-id="${esc(t.id)}">Edit Word compliance draft</button></section>`;
   Object.entries(priorPanels).forEach(([key,html])=>{if(html)$(key).innerHTML=html;});
   if(versionsOpen)$('detailVersions').closest('details').open=true;
   if(changesOpen)$('detailTimeline').closest('details').open=true;
@@ -593,7 +667,11 @@ async function openBid(id, { updateLocation = true, preserveView = false } = {})
     api(`/rpc/representation_sources?p_tender_id=${encodeURIComponent(id)}`)
   ]);
   if (request !== S.detailRequest || S.selected?.id !== id) return;
-  $('detailBuyerReview').innerHTML=responses[4].status==='fulfilled'?bidderChecks(responses[4].value[0]):'<p class="section-note">Eligibility evidence could not load. Check the official bid PDF.</p>';
+  const detailReview=responses[4].status==='fulfilled'?responses[4].value[0]:null;
+  $('detailBuyerReview').innerHTML=responses[4].status==='fulfilled'?bidderChecks(detailReview):'<p class="section-note">Eligibility evidence could not load. Check the official bid PDF.</p>';
+  const reviewedValue=verifiedBidValue(t,detailReview), valueLink=reviewedValue.fact?buyerPage(detailReview,reviewedValue.fact.page):null;
+  $('detailDecisionValue').innerHTML='<span>'+esc(reviewedValue.label)+'</span><strong>'+money(reviewedValue.amount)+'</strong>'+
+    (valueLink?sourceLink(valueLink,'Official basis ↗','timeline-source'):'');
   const detailSource=responses[3].status==='fulfilled'?responses[3].value:null;
   $('detailRepresentation').innerHTML=responses[5]?.status==='fulfilled'?representationPanel(t,responses[5].value,detailSource?.items||[]):'<p>Source review unavailable. Open the official documents below.</p>';
   if(detailSource){
@@ -602,7 +680,8 @@ async function openBid(id, { updateLocation = true, preserveView = false } = {})
     const warning=previousPackWarning(packHistoryKey(t.bid_number,AUTH.session?.user?.id),detailSource);
     if(warning)$('detailPackWarning').textContent=warning;
   }
-  $('detailProducts').innerHTML=responses[3].status==='fulfilled'&&responses[0].status==='fulfilled'?productsPanel(detailSource.items,detailSource.documents,{expected_item_count_evidence:detailSource.expected,csv_rows_matched:detailSource.csv_rows_matched}):'<p class="section-note">Product rows could not load. Reopen the bid to retry; official documents remain available.</p>';
+  const displayItems=detailSource&&mapLinkedSpecificationPreview(detailSource.items,detailSource.documents,responses[5]?.status==='fulfilled'?responses[5].value:null,detailSource.csv_rows_matched);
+  $('detailProducts').innerHTML=responses[3].status==='fulfilled'&&responses[0].status==='fulfilled'?productsPanel(displayItems,detailSource.documents,{expected_item_count_evidence:detailSource.expected,csv_rows_matched:detailSource.csv_rows_matched}):'<p class="section-note">Product rows could not load. Reopen the bid to retry; official documents remain available.</p>';
   $('detailFeedback').textContent = '';
   [['detailDocuments', docPanel], ['detailTimeline', timelinePanel], ['detailVersions', versionsPanel]].forEach(([target, renderer], index) => {
     const result = responses[index];
@@ -624,8 +703,10 @@ async function currentPackSource(id,summary=false) {
     const certified=new Map((data.certified_rows||[]).map(row=>[row.key,row]));
     data.items=data.items.map(item=>{
       const row=certified.get(item.item_key);
-      const pdf=row?.spec_url && Number.isInteger(row.spec_page) ? {spec_url:row.spec_url,spec_page:row.spec_page}: {};
-      return {...item,...pdf,specification_verified:!item.pdf_extracted && !item.source_question && (!!row || item.reviewed_specification===true),specs_verified:false};
+      const pdf=row?.spec_url && Number.isInteger(row.spec_page) ? {spec_url:row.spec_url,spec_page:row.spec_page,spec_sha:row.spec_sha??item.spec_sha}: {};
+      const mapped={...item,...pdf};
+      const pinned=/^[a-f0-9]{64}$/.test(mapped.spec_sha||'') && data.documents.some(d=>d.official_url===mapped.spec_url&&d.content_hash===mapped.spec_sha&&d.availability==='available');
+      return {...mapped,specification_verified:pinned && !item.pdf_extracted && !item.source_question && (!!row || item.reviewed_specification===true),specs_verified:false};
     });
   }
   return data;
