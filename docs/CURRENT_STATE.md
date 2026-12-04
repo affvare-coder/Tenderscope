@@ -1,4 +1,13 @@
-# Current state — 4 December 2026, 23:59 IST
+# Current state — 5 December 2026, 00:08 IST
+
+## Printed pack quantities and certification page guard
+
+- [PR #46](https://github.com/affvare-coder/Tenderscope/pull/46) at `2544e4034972f54201235fded0a7eff7e8880b67` adds a bounded quantity check for the seven-column linked-schedule reader. It requires an exact item match and printed pack size plus unit or a recognized dozen count. It keeps the buyer wording and asks the buyer to confirm the required pack and order unit. Unsupported conversions stay unresolved.
+- The checker reproduced seven conversions in the pinned 192-row hospital extracts for GEM/2026/B/8336335. Five rows print two packets of ten burs and two rows print 75 dozen. Bare packet counts did not reconcile. This tests the arithmetic on known rows without certifying the six-page schedule.
+- Verified that Project A’s live `finish_bid_source_pair` still pins certified row locations to page 1. The draft reader now withholds proof when a row refers to a later page. A test with mocked source reads confirmed that a clean page-one row can take the existing proof path while converted or later-page rows stay provisional. Multi-page certification needs the database to validate and record the actual page. Current GeM source and amendment checks also remain open. [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/47399699542), 160 local tests and the build passed. PR #46 remains a draft.
+- At 00:08 IST Project A had **16,848,557 bytes** before its ingestion guard, with six saved bids. Native request `43072` returned a source/worker failure at 00:00 IST and request `43073` returned a source review at 00:05 IST. Neither response established a completed publication window.
+
+## Prior checkpoint — 4 December 2026, 23:59 IST
 
 ## Live queue rotation and hospital BOQ reconciliation
 
