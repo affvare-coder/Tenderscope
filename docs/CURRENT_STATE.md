@@ -1,4 +1,14 @@
-# Current state — 4 December 2026, 00:23 IST
+# Current state — 4 December 2026, 22:41 IST
+
+## Publication queue rotation live
+
+- [PR #48](https://github.com/affvare-coder/Tenderscope/pull/48) merged as `75a1baf871325e2ee058dc41537fbdccadaf0975`. [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/47180074936) passed and the merge contents matched. Isolated PostgreSQL reproduced the older scan losing its turn on the previous production function, then passed publication, document, expiry and change-lane fixtures on the patch. The migration applied idempotently in the fixture.
+- Project A applied hosted migration `20261204170827` at 22:38 IST. The live `claim_sync_job` definition matched the tested MD5 `a6b03420674c2f27fb09b49a6a14c85a`. Execute permission remained service-only. Before application, four of eight due publication jobs and 33 of 34 due recovery jobs had waited more than 72 hours since their last update.
+- The first post-release native claim was a reconciliation job. GeM returned a transport failure in request `43051` and the job returned to its retry queue. For the December 1–4 publication windows, the production cursors before rollout were pages 2, 9, 8 and 12 respectively. Ordered completion remains unverified.
+- At 22:41 IST Project A held **468,126,867 bytes** with **16,873,133 bytes** before the ingestion guard and six saved bids. The health snapshot was degraded, with at least one verified item on **128 of 918** open published bids. That measure does not certify whole BOQs.
+- For GEM/2026/B/8336335 the existing worker acquired and pinned the six-page buyer PDF. Its numbered sections contain **42 dental, 42 pathology, 107 medicines and one X-ray item**, counted separately from the **192** CSV-extracted rows. Live pack source still shows no recorded independent count or certified rows. Fresh direct retrieval via the release check was unavailable, and [PR #46](https://github.com/affvare-coder/Tenderscope/pull/46) remains staged pending current source and amendment checks.
+
+## Prior checkpoint — 4 December 2026, 00:23 IST
 
 ## BOQ preview and overnight discovery
 
