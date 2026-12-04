@@ -106,7 +106,9 @@ export async function reviewSchedulePair(job,pdfjs,workerModule){
  let proof;const facts={};try{proof=await checkParent(parent,job,rows,pdfjs,facts);}finally{await parent.destroy();}
  if(!/^Yes$/i.test(facts.ra?.value||'')){delete facts.ra_rule;delete facts.ra_elimination;}
  data.facts=facts;
- if(!proof||job.extra_files||rows.some(r=>r.question))return data;
+ // The live certification snapshot still records page 1. Keep later pages
+ // available for review without sending proof until that writer is updated.
+ if(!proof||job.extra_files||rows.some(r=>r.question||r.page!==1))return data;
  const gem=createGemClient({maxAttempts:1,requestTimeoutMs:5500,maxPagesPerLane:1});
  try{
   const {rows:live}=await gem.getPage({kind:'bid',status:'ongoing_bids',id:'linked-schedule',term:job.bid},1);
