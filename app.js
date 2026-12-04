@@ -378,19 +378,53 @@ function attachmentSpecCell(item) {
  const question=item.source_question?'<small><b>Buyer clarification needed</b> '+esc(item.source_question)+'</small>':'';
  return (item.pdf_extracted?'<small>Extracted PDF text · verification pending</small>':'')+spec+condition+question+'<small>'+source+' · '+schedule+'</small>';
 }
-function productsPanel(items,documents=[],bid=null) {
+function reviewedPdfPageLink(url, page) {
+ const source=officialUrl(url);
+ return source && Number.isSafeInteger(page) && page>0
+  ? sourceLink(source.split('#')[0]+'#page='+page,'Official p. '+page+' ↗','timeline-source')
+  : '';
+}
+function bidPdfProductPreview(documents, reviews, sourceUrl) {
+ const current=documents.find(doc=>doc.kind==='bid' && doc.official_url===sourceUrl
+  && doc.availability==='available' && doc.content_hash);
+ if(!current || !Array.isArray(reviews))return '';
+ // The pack and page review are separate responses. Require the same PDF version.
+ const review=reviews.find(doc=>doc.kind==='bid' && doc.url===current.official_url
+  && doc.sha===current.content_hash && Array.isArray(doc.checked_pages));
+ const pages=new Map();
+ for(const page of review?.checked_pages||[]){
+  const link=reviewedPdfPageLink(review.url,page?.page);
+  if(!link || !Array.isArray(page.products))continue;
+  const products=page.products.filter(item=>typeof item?.name==='string'
+   && item.name.trim() && !isAnonymousScheduleLabel(item.name));
+  if(products.length)pages.set(page.page,{count:products.length,link});
+ }
+ const entries=[...pages.values()];
+ const count=entries.reduce((total,page)=>total+page.count,0);
+ if(!count)return '';
+ return '<p class="section-note"><strong>'+count+' product '+(count===1?'entry':'entries')
+  +' in the bid PDF</strong> · 0 current BOQ rows available. '+entries.map(page=>page.link).join(' · ')+'</p>';
+}
+function productsPanel(items,documents=[],bid=null,reviews=[]) {
  const completeness=typeof window!=='undefined'&&window.TenderScopeDocs?.assessBoqCompleteness
   ? window.TenderScopeDocs.assessBoqCompleteness({items,documents,expectedCountEvidence:bid?.expected_item_count_evidence||null})
   : null;
+ const pendingSignOff='Final compliance sign-off is blocked until full BOQ verification.';
  const note=completeness
-  ? '<p class="section-note" role="status"><strong>BOQ completeness: '+esc(completeness.label)+'</strong>. '+(completeness.ready?'Official item count and source specifications reconciled.':'Final compliance sign-off is blocked until full BOQ verification.')+'</p>'
+  ? '<p class="section-note" role="status"><strong>BOQ completeness: '+esc(completeness.label)+'</strong>. '+(completeness.ready?'Official item count and source specifications reconciled.':pendingSignOff)+'</p>'
   : '<p class="section-note">BOQ completeness unverified. Official expected item count has not been reconciled.</p>';
 
  const specifications=documents.filter(d=>d.availability!=='removed'&&officialUrl(d.official_url)&&(/\/OrderItem\/BoqDocument\//i.test(d.official_url)||/^(?:specification|specs?)$/i.test(d.kind)));
  const links=[...new Set(specifications.map(d=>d.official_url))];
  const attachmentNote=links.length&&items.some(i=>/^\s*(as per|see|refer to)\b/i.test(i.specification||''))?'<p class="section-note">Some rows refer to a separate buyer specification. '+links.map((url,i)=>sourceLink(url,'Open buyer attachment '+(i+1)+' ↗','timeline-source')).join(' · ')+'</p>':'';
  const current=items.filter(item=>item.is_current!==false && !isAnonymousScheduleLabel(item.name) && officialUrl(item.source_url) && item.source_hash && documents.some(d=>d.official_url===item.source_url && d.availability==='available' && d.content_hash===item.source_hash));
- if(!current.length)return note+'<p class="section-note">Product list not yet verified. Read the official BOQ below for item quantities, packs and specifications.</p>';
+ if(!current.length){
+  const pdfPreview=bidPdfProductPreview(documents,reviews,bid?.source_url);
+  if(pdfPreview)return pdfPreview+(completeness?.expected_item_count!=null
+   ? note
+   : '<p class="section-note">'+pendingSignOff+'</p>');
+  return note+'<p class="section-note">Product list not yet verified. Read the official BOQ below for item quantities, packs and specifications.</p>';
+ }
  const csvMatched=bid?.csv_rows_matched===current.length && bid?.expected_item_count_evidence?.count===current.length;
  const rowStatus=csvMatched && !completeness?.ready
   ? `<p class="section-note" role="status"><strong>Official CSV rows matched · ${current.length}/${current.length}</strong>. Item names, quantities, units and CSV wording match the recorded GeM schedule. Check the buyer specifications and ATC before final sign-off.</p>`
@@ -416,10 +450,6 @@ function buyerPage(review, page) {
 }
 function representationPanel(t, documents, items) {
   const concerns=[], sections=[], gaps=[], windows=[], sourceProducts=[];
-  function evidence(url, page) {
-    const u=officialUrl(url);
-    return u && Number.isSafeInteger(page) && page>0 ? sourceLink(u.split('#')[0]+'#page='+page,'Official p. '+page+' ↗','timeline-source') : '';
-  }
   for(const doc of documents||[]){
     const pages=doc.checked_pages;
     if(!Array.isArray(pages)){
@@ -428,7 +458,7 @@ function representationPanel(t, documents, items) {
     }
     if(!doc.scan_complete || doc.limited)gaps.push(doc.kind+' has outstanding pages or source text');
     for(const p of pages){
-      const ref=evidence(doc.url,p.page);
+      const ref=reviewedPdfPageLink(doc.url,p.page);
       if(!ref)continue;
       for(const item of p.products||[])sourceProducts.push('<li>'+esc(item.name)+' · '+esc(item.quantity)+' '+esc(item.unit)+' · '+ref+'</li>');
       if(p.window?.quote)windows.push(esc(p.window.quote)+' '+ref);
@@ -437,7 +467,7 @@ function representationPanel(t, documents, items) {
       if(p.section?.text)sections.push('<details><summary>'+esc(doc.kind)+' · p. '+p.page+'</summary>'+ref+'<p class="review-source-text">'+esc(p.section.text)+'</p>'+(p.section.truncated?'<p>Continue on the official page.</p>':'')+'</details>');
     }
   }
-  for(const row of items)if(row.source_question && row.spec_url && row.spec_page)concerns.push({title:'BOQ row '+row.item_number,quote:row.specification,question:row.source_question,ref:evidence(row.spec_url,row.spec_page),location:'Specification p. '+row.spec_page+', row '+row.item_number});
+  for(const row of items)if(row.source_question && row.spec_url && row.spec_page)concerns.push({title:'BOQ row '+row.item_number,quote:row.specification,question:row.source_question,ref:reviewedPdfPageLink(row.spec_url,row.spec_page),location:'Specification p. '+row.spec_page+', row '+row.item_number});
   const unique=[...new Map(concerns.map(f=>[f.location+'|'+f.question,f])).values()];
   const draft=unique.map(f=>f.location+' — “'+f.quote+'”\n'+f.question).join('\n\n');
   const issues=unique.length?'<ol>'+unique.map(f=>'<li><strong>'+esc(f.title)+'</strong> · '+f.ref+'<p>“'+esc(f.quote)+'”</p><p>'+esc(f.question)+'</p></li>').join('')+'</ol>':'<p>No evidence-backed clarification points recorded yet.</p>';
@@ -602,7 +632,13 @@ async function openBid(id, { updateLocation = true, preserveView = false } = {})
     const warning=previousPackWarning(packHistoryKey(t.bid_number,AUTH.session?.user?.id),detailSource);
     if(warning)$('detailPackWarning').textContent=warning;
   }
-  $('detailProducts').innerHTML=responses[3].status==='fulfilled'&&responses[0].status==='fulfilled'?productsPanel(detailSource.items,detailSource.documents,{expected_item_count_evidence:detailSource.expected,csv_rows_matched:detailSource.csv_rows_matched}):'<p class="section-note">Product rows could not load. Reopen the bid to retry; official documents remain available.</p>';
+  $('detailProducts').innerHTML=detailSource
+    ? productsPanel(detailSource.items,detailSource.documents,{
+      source_url:detailSource.bid.source_url,
+      expected_item_count_evidence:detailSource.expected,
+      csv_rows_matched:detailSource.csv_rows_matched
+    },responses[5].value)
+    : '<p class="section-note">Product rows could not load. Reopen the bid to retry; official documents remain available.</p>';
   $('detailFeedback').textContent = '';
   [['detailDocuments', docPanel], ['detailTimeline', timelinePanel], ['detailVersions', versionsPanel]].forEach(([target, renderer], index) => {
     const result = responses[index];

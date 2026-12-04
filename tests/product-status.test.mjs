@@ -36,6 +36,33 @@ test('current extracted rows remain a partial source view and preserve exact spe
  assert.doesNotMatch(ctx.panel([{...item,source_url:'https://untrusted.example/a'}],[{official_url:'https://untrusted.example/a',content_hash:'new',availability:'available'}]),/<table/);
 });
 
+test('the glove bid shows page-cited product evidence while its BOQ awaits verification',()=>{
+ const ctx=setup(), url='https://bidplus.gem.gov.in/showbidDocument/10225188';
+ const bid={source_url:url,expected_item_count_evidence:null};
+ const document={kind:'bid',official_url:url,availability:'available',content_hash:'current'};
+ const review={kind:'bid',url,sha:'current',checked_pages:[
+  {page:3,products:[{name:'DISPOSABLE SURGICAL GLOVES, SIZE: 7.5IN',quantity:'5000',unit:'pairs'}]},
+  {page:4,products:[{name:'SCH 1'}]},
+  {page:'5',products:[{name:'No usable page citation'}]}
+ ]};
+ const html=ctx.panel([],[document],bid,[review]);
+ assert.match(html,/1 product entry in the bid PDF<\/strong> · 0 current BOQ rows available/);
+ assert.match(html,/href="https:\/\/bidplus\.gem\.gov\.in\/showbidDocument\/10225188#page=3"/);
+ assert.match(html,/Final compliance sign-off is blocked/);
+ assert.doesNotMatch(html,/<table|rows matched|specifications reconciled|#page=[45]/);
+
+ for(const [doc,sourceReview] of [
+  [document,{...review,sha:'previous'}],
+  [{...document,availability:'removed'},review],
+  [document,{...review,kind:'specification'}],
+  [document,{...review,checked_pages:null}]
+ ]){
+  const pending=ctx.panel([],[doc],bid,[sourceReview]);
+  assert.match(pending,/Product list not yet verified/);
+  assert.doesNotMatch(pending,/product entry in the bid PDF/);
+ }
+});
+
 test('CSV row comparison is visible independently of full document verification',()=>{
  const ctx=setup(),url='https://mkp.gem.gov.in/boq.csv';
  const items=[{name:'Medicine',item_number:'1',quantity:3,unit:'boxes',specification:'2 mg',source_url:url,source_hash:'current'}];
