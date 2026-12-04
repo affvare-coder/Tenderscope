@@ -1,4 +1,12 @@
-# Current state — 4 December 2026, 22:45 IST
+# Current state — 4 December 2026, 23:59 IST
+
+## Live queue rotation and hospital BOQ reconciliation
+
+- [PR #48](https://github.com/affvare-coder/Tenderscope/pull/48) is active. Native request `43061` retried the 4 December publication window on page 12 at 23:20 IST and encountered a GeM listing request failure. Native request `43063` took the long-waiting 12 November window at 23:28 IST, reached page 290, and preserved that page after a GeM session request failure. This exercises the rotation on a saved window. Full ordered discovery for 1–4 December remains open at pages 2, 9, 8 and 12 respectively. Request `43071` completed a source review at 23:56 IST.
+- The separate buyer PDF section counts and the pinned CSV input for GEM/2026/B/8336335 each total 192. Two text comparisons both aligned the item wording, amount and unit on **103** rows. An additional **12** align through buyer-printed pack arithmetic or an aggregate amount, **three** have identity text in a separate PDF field, and **74** need row review. One difference is 10 packets versus 2,000 units of lancets with no printed packet size. Full PDF re-fetch, visual evidence for ambiguous rows, pack checks and latest amendments remain pending. No BOQ or compliant row was certified.
+- At 23:59 IST Project A held **468,151,443 database bytes**, **16,848,557 bytes** below the ingestion guard, with six saved bids. [PR #46](https://github.com/affvare-coder/Tenderscope/pull/46) remains in draft.
+
+## Prior checkpoint — 4 December 2026, 22:45 IST
 
 ## Publication queue rotation live
 
