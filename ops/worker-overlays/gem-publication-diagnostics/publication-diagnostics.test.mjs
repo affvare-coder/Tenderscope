@@ -58,14 +58,24 @@ test('keeps denied requests fail-closed and uses the same request count', async 
   assert.equal(requests, 1);
 });
 
-test('preserves the existing durable page, lease and retry on request failure', async () => {
-  const page = 9;
+test('publication retry preserves the complete checkpoint without certifying partial coverage', async () => {
+  const page = 12;
   const from = '2026-12-02T00:00:00Z';
+  const previous = '2026-12-03T12:00:00Z';
+  const recordsScanned = 110;
   const job = {id: 'job', lease_token: 'lease', attempts: 2, payload: {kind: 'publication'},
-    cursor: {publication: {page, from, ordered: true, guard_version: 3}}, stats: {publication_pages: 8}};
+    cursor: {publication: {page, from, ordered: true, previous, guard_version: 3}},
+    stats: {publication_pages: page - 1, records_scanned: recordsScanned}};
   const rpcCalls = [];
+  let checkpointAcknowledged = false;
+  let acknowledgedBeforeFinish;
   const db = {async rpc(name, args) {
     rpcCalls.push([name, structuredClone(args)]);
+    if (name === 'checkpoint_sync_job') {
+      await new Promise(resolve => setImmediate(resolve));
+      checkpointAcknowledged = true;
+    }
+    if (name === 'finish_sync_job') acknowledgedBeforeFinish = checkpointAcknowledged;
     return name === 'claim_sync_job' ? job : true;
   }};
   const gemClient = client(async url => {
@@ -77,10 +87,16 @@ test('preserves the existing durable page, lease and retry on request failure', 
   assert.deepEqual(outcome.diagnostic, {stage: 'listing_headers', page, elapsed_ms: 0});
   assert.ok(!JSON.stringify(outcome).includes(secret));
   const checkpoint = rpcCalls.find(([name]) => name === 'checkpoint_sync_job')[1];
-  assert.equal(checkpoint.p_cursor.publication.page, page);
-  assert.equal(checkpoint.p_stats.publication_pages, 8);
+  assert.deepEqual(checkpoint.p_cursor.publication, {page, from, ordered: true, previous, guard_version: 3});
+  assert.deepEqual(rpcCalls.filter(([name]) => name === 'finish_sync_job').map(([, args]) => args.p_status), ['retry']);
+  assert.equal(acknowledgedBeforeFinish, true);
   const finish = rpcCalls.find(([name]) => name === 'finish_sync_job')[1];
-  assert.equal(finish.p_status, 'retry');
+  for (const stats of [checkpoint.p_stats, finish.p_stats]) {
+    assert.equal(stats.publication_pages, page - 1);
+    assert.equal(stats.records_scanned, recordsScanned);
+    assert.notEqual(stats.publication_coverage_status, 'COMPLETE_ORDERED_WINDOW');
+    assert.ok(!stats.publication_completed_at);
+  }
   assert.equal(finish.p_lease_token, 'lease');
   assert.equal(finish.p_stats.retry_after_seconds, 240);
   assert.ok(!JSON.stringify(finish).includes(secret));
