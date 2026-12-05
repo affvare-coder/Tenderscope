@@ -6,7 +6,10 @@ const sql = readFileSync(new URL('../ops/acceptance/publication-recovery-evidenc
 
 test('publication evidence requires the explicit complete ordered-window receipt', () => {
   assert.match(sql, /state = 'succeeded'[\s\S]*coverage_status = 'COMPLETE_ORDERED_WINDOW'[\s\S]*order_preserved/);
-  assert.match(sql, /verified_ordered_window/);
+  assert.match(sql, /pg_input_is_valid\(j\.completed_at, 'timestamp with time zone'\)/);
+  assert.match(sql, /j\.coverage_errors = '0'::jsonb/);
+  assert.match(sql, /\) IS TRUE AS verified_ordered_window/);
+  assert.match(sql, /j\.verified_ordered_window,\s*CASE\s*WHEN j\.verified_ordered_window THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'/);
   assert.match(sql, /PROVISIONAL_PARTIAL_PROGRESS/);
   assert.match(sql, /SOURCE_GAP_NO_COMPLETED_PAGE/);
   assert.doesNotMatch(sql, /completed_pages > 0[\s\S]{0,80}VERIFIED_COMPLETE_ORDERED_WINDOW/);
