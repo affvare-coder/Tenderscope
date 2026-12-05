@@ -1,4 +1,17 @@
-# Current state — 5 December 2026, 00:08 IST
+# Current state — 5 December 2026, 08:21 IST
+
+## Accurate linked-schedule citations
+
+- [PR #51](https://github.com/affvare-coder/Tenderscope/pull/51) merged as `3b4c2ccfe53fa185eca2b3962427c1ffe8c45b1a`. [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/47469486935), 139 local tests, the build and an independent PostgreSQL fixture passed. The fixture reproduced the original page-one citation on both rows, verified the corrected pages 1 and 2, rejected eleven invalid page cases, and checked the old worker payload, changed source, amendment, leases and permissions.
+- Project A applied hosted migration `20261205024828` at 08:18 IST. Readback matches tested function digest `f9847e120ef16e87471a61423d11030c`, with service-only execution. The first subsequent scheduled worker response, request `43199` at 08:20 IST, reported `document_processed`. The six saved bids are intact. Allocated database size was **468,323,475 bytes**, **16,676,525 bytes** below the ingestion guard.
+- [Draft PR #46](https://github.com/affvare-coder/Tenderscope/pull/46) at `9241a2c2a0514e6396a662d6d65e6dd7df471f22` now supplies the actual PDF page count. The writer requires a complete ordered page sequence and records each row's citation. Seven mocked checks, all 160 local tests, the build and [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/47469828153) passed. The worker and website release remain gated on fresh official-source checks, changed attachments, distinct buyer ATC, and later-page navigation on the exact release candidate. No live multi-page certification was observed and no historic citation was rewritten.
+
+## GeM discovery coverage
+
+- The overnight sample from 00:08 to 08:11 IST contains 91 successful HTTP responses, including 41 reporting source or worker failure, 33 source reviews and eight documents processed. None reports a completed publication window. At 08:21 IST, the 01:00 IST publication scan was queued on page one after five attempts. The 1 to 4 December windows were on pages 2, 9, 8 and 12. The last recorded error for the 5 December scan was a GeM request that did not complete.
+- Next, trace why the eligible 5 December publication job stopped receiving attempts after 05:20 IST. Identify the affected request phases from existing worker diagnostics before choosing a recovery change. Keep current cursors and request budgets. Exercise a fresh official-source case for PR #46 when reachable, then record the actual readiness denominator and independently reconcile the latest GeM sample.
+
+## Prior checkpoint — 5 December 2026, 00:08 IST
 
 ## Printed pack quantities and certification page guard
 
