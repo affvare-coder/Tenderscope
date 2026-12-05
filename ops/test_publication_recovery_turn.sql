@@ -145,4 +145,75 @@ BEGIN
     END IF;
   END LOOP;
 END $rotation$;
+
+UPDATE pg_temp.sync_jobs SET state='succeeded';
+INSERT INTO pg_temp.sync_jobs(run_id,mode,dedupe_key,payload,cursor,stats,attempts,created_at,updated_at,available_at)
+SELECT run.id,run.mode,j.name,j.payload,j.cursor,j.stats,j.attempts,now()-j.age,now()-interval '3 hours',now()+j.wait
+FROM pg_temp.sync_runs run
+CROSS JOIN (VALUES
+  ('retry-today','{"kind":"publication","coverage_mode":"daily_head"}'::jsonb,
+    '{"publication":{"page":1,"ordered":true}}'::jsonb,'{}'::jsonb,5,interval '7 hours',interval '-2 hours'),
+  ('retry-older','{"kind":"publication","coverage_mode":"daily_head"}',
+    '{"publication":{"page":1}}','{}',4,interval '31 hours',interval '-5 hours'),
+  ('retry-advanced','{"kind":"publication","coverage_mode":"daily_head"}',
+    '{"publication":{"page":2}}','{"publication_pages":1}',3,interval '6 hours',interval '-2 hours'),
+  ('retry-head','{"kind":"light_head"}','{}','{}',0,interval '1 hour',interval '0'),
+  ('retry-reconciliation','{"kind":"reconciliation_tick"}','{}','{}',0,interval '1 hour',interval '0'),
+  ('retry-expiry','{"kind":"expiry_check"}','{}','{}',0,interval '1 hour',interval '0'),
+  ('retry-document',jsonb_build_object('kind','document','url','https://bidplus.gem.gov.in/showbidDocument/2',
+    'row',jsonb_build_object('bid_number','GEM/2026/B/100002','published_at',now()-interval '1 hour',
+      'closes_at',now()+interval '8 days')),'{}','{}',0,interval '1 hour',interval '0')
+) AS j(name,payload,cursor,stats,attempts,age,wait);
+UPDATE pg_temp.sync_state SET state='{"discovery_streak":3}' WHERE key='queue_dispatch';
+
+DO $retry$
+DECLARE
+  selected jsonb;
+  expected record;
+  hour_key text := to_char(now() at time zone 'UTC','YYYY-MM-DD"T"HH24');
+BEGIN
+  FOR expected IN SELECT * FROM (VALUES
+    ('retry-head',3),('retry-reconciliation',3),('retry-expiry',3),('retry-today',4),('retry-document',4)
+  ) AS turns(name,streak)
+  LOOP
+    UPDATE pg_temp.sync_state
+    SET state=jsonb_set(state,'{discovery_streak}',to_jsonb(expected.streak))
+    WHERE key='queue_dispatch';
+    selected:=pg_temp.claim_sync_job('fixture-first-page-retry',30);
+    IF selected->>'dedupe_key' IS DISTINCT FROM expected.name THEN
+      RAISE EXCEPTION 'First-page retry expected %, claimed %',expected.name,selected->>'dedupe_key';
+    END IF;
+    IF expected.name='retry-today' THEN
+      IF selected->'cursor' IS DISTINCT FROM '{"publication":{"page":1,"ordered":true}}'::jsonb OR
+          (selected->>'attempts')::integer<>5 THEN
+        RAISE EXCEPTION 'First-page retry changed the cursor or attempt history';
+      END IF;
+      IF pg_temp.claim_sync_job('fixture-retry-overlap',30) IS NOT NULL THEN
+        RAISE EXCEPTION 'First-page retry allowed a concurrent lease';
+      END IF;
+    END IF;
+    UPDATE pg_temp.sync_jobs SET state=CASE WHEN expected.name='retry-today' THEN 'queued' ELSE 'succeeded' END
+    WHERE id=(selected->>'id')::uuid;
+  END LOOP;
+  IF (SELECT state#>>'{cadence,daily_page_one_retry_hour}' FROM pg_temp.sync_state WHERE key='queue_dispatch')
+      IS DISTINCT FROM hour_key THEN
+    RAISE EXCEPTION 'Document claim discarded the first-page retry reservation';
+  END IF;
+
+  UPDATE pg_temp.sync_state
+  SET state=jsonb_set(jsonb_set(state,'{cadence,daily_page_one_retry_hour}','"past-hour"'),'{discovery_streak}','4')
+  WHERE key='queue_dispatch';
+  UPDATE pg_temp.sync_jobs SET available_at=now()+interval '30 minutes' WHERE dedupe_key='retry-today';
+  UPDATE pg_temp.sync_jobs SET state='queued' WHERE dedupe_key='retry-document';
+  selected:=pg_temp.claim_sync_job('fixture-first-page-backoff',30);
+  IF selected->>'dedupe_key' IS DISTINCT FROM 'retry-document' THEN
+    RAISE EXCEPTION 'Retry selected a backed-off, stale, or progressed publication';
+  END IF;
+  UPDATE pg_temp.sync_jobs SET state='succeeded' WHERE id=(selected->>'id')::uuid;
+  UPDATE pg_temp.sync_jobs SET available_at=now() WHERE dedupe_key='retry-today';
+  selected:=pg_temp.claim_sync_job('fixture-first-page-next-hour',30);
+  IF selected->>'dedupe_key' IS DISTINCT FROM 'retry-today' THEN
+    RAISE EXCEPTION 'First-page retry reservation did not reopen after the hour';
+  END IF;
+END $retry$;
 ROLLBACK;
