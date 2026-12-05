@@ -86,11 +86,12 @@ export async function reviewSchedulePair(job,pdfjs,workerModule){
  const n=officialScheduleCount(csv.bytes);if(!n)return {error:'official_count_unresolved'};
  const records=csvRows(new TextDecoder('utf-8',{fatal:true}).decode(csv.bytes));
  const pdf=await pdfjs.getDocument(pdfOptions(spec.bytes)).promise;
+ const specificationPageCount=pdf.numPages;
  let rows;
  try{
-  if(pdf.numPages<1||pdf.numPages>24)return {error:'specification_page_budget_exceeded'};
+  if(specificationPageCount<1||specificationPageCount>24)return {error:'specification_page_budget_exceeded'};
   const pages=[];
-  for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
+  for(let pageNumber=1;pageNumber<=specificationPageCount;pageNumber++){
    const page=await pdf.getPage(pageNumber);const ops=await page.getOperatorList();
    if(ops.fnArray.some(x=>['paintImageXObject','paintInlineImageXObject','paintImageMaskXObject','paintFormXObjectBegin'].some(k=>pdfjs.OPS[k]===x)))return {error:'image_review_required'};
    pages.push((await page.getTextContent()).items);page.cleanup();
@@ -98,7 +99,7 @@ export async function reviewSchedulePair(job,pdfjs,workerModule){
   rows=compareSchedulePages(pages,records);
  }finally{await pdf.destroy();}
  if(!rows||n!==rows.length)return {error:'schedule_layout_or_cells_unresolved'};
- const data={sha:job.sha,csv:job.csv,csv_sha:job.csv_sha,rows,n,parent_sha:job.parent_sha};
+ const data={sha:job.sha,csv:job.csv,csv_sha:job.csv_sha,rows,n,parent_sha:job.parent_sha,specification_page_count:specificationPageCount};
  
  const main=await fetchOfficialDocument(job.parent,{maxBytes:4000000,timeoutMs:8000});
  if(main.content_hash!==job.parent_sha)return {error:'parent_version_changed'};
@@ -106,9 +107,7 @@ export async function reviewSchedulePair(job,pdfjs,workerModule){
  let proof;const facts={};try{proof=await checkParent(parent,job,rows,pdfjs,facts);}finally{await parent.destroy();}
  if(!/^Yes$/i.test(facts.ra?.value||'')){delete facts.ra_rule;delete facts.ra_elimination;}
  data.facts=facts;
- // The live certification snapshot still records page 1. Keep later pages
- // available for review without sending proof until that writer is updated.
- if(!proof||job.extra_files||rows.some(r=>r.question||r.page!==1))return data;
+ if(!proof||job.extra_files||rows.some(r=>r.question))return data;
  const gem=createGemClient({maxAttempts:1,requestTimeoutMs:5500,maxPagesPerLane:1});
  try{
   const {rows:live}=await gem.getPage({kind:'bid',status:'ongoing_bids',id:'linked-schedule',term:job.bid},1);

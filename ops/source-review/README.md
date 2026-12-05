@@ -20,4 +20,4 @@ The seven-column linked-schedule reader can compare an explicit pack or dozen qu
 
 The quantity check independently reproduced five packets-of-burs conversions and two dozen conversions in the pinned GEM/2026/B/8336335 extracts. That six-page PDF still needs its section layouts, wrapped rows and terms reconciled before the whole BOQ can use the linked-schedule reader.
 
-The live certification writer currently records page 1. The staged reader passes multi-page evidence for provisional review and withholds certification proof whenever a row comes from a later page. Enable multi-page certification only after the live writer validates and records each row's actual page.
+The staged reader sends the buyer PDF's actual page count with the row citations. Apply `20261205024300_preserve_linked_boq_source_pages.sql` before deploying this worker. The writer validates the complete page sequence and stores each row's page. The official-source canary must also confirm that a later-page citation opens the correct page.
