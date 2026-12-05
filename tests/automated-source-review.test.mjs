@@ -103,3 +103,15 @@ test('two-page recognized schedules bind each row to its actual PDF page',()=>{
  assert.equal(compareSchedulePages([first,next,next],records),null,'extra page must block');
  assert.equal(compareSchedule(first,records),null,'one-page method cannot certify a partial multi-page schedule');
 });
+
+test('Bareilly lancets keep the CSV units when a buyer packet has no printed size',()=>{
+ const labels=['Item','Number','Item Title','Item Description','Item','Quantity','Unit of','Measure','Consignee ID','Delivery Period (In','number of days)'];
+ const header=labels.map((v,i)=>glyph(v,[8,8,60,155,255,255,305,305,430,510,510][i],150));
+ const csv=['84','Lancet','Lancet','2000','Nos','A','15'];
+ const row=['84','Lancet','Lancet','10','Packet','A','15'];
+ const buyer=row.map((v,i)=>glyph(v,[8,60,155,255,305,430,510][i],120));
+ const compare=(tokens)=>compareSchedule([...header,...tokens],[columns,csv],{firstOrdinal:84});
+ assert.equal(compare(buyer),null);
+ const explicit=buyer.map((token,i)=>i===4?glyph('Packet of 200 Pieces',305,120):token);
+ assert.equal(compare(explicit)?.[0].quantity_conversion.units_per_pack,200);
+});
