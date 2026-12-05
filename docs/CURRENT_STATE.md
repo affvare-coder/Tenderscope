@@ -1,4 +1,13 @@
-# Current state — 5 December 2026, 14:05 IST
+# Current state — 5 December 2026, 16:02 IST
+
+## Read-only GeM recovery reporting merged
+
+- [PR #49](https://github.com/affvare-coder/Tenderscope/pull/49) merged as `4466449352ea6ad71e7f39b65758ab8d48abf5c0`. All 141 local tests, the build, the 10-case read-only PostgreSQL fixture and [merge CI](https://github.com/affvare-coder/Tenderscope/actions/runs/47509682910) passed. The report requires an explicit completed ordered-window receipt, valid completion timestamp and numeric zero coverage errors. No production rollout is required for this report.
+- The live [Netlify manifest](https://tenderscope-healthcare.netlify.app/release.json) returned `5c14dfb5ed6fa73d61f341c0aad1d7f577a5055b` and `dirty:false`. Supabase `tenderscope-sync` was active at v41. The 01:00 IST daily enqueue, four-hour reconciliation and queue pump are active. The 5 December window retained two completed pages and 20 scanned rows. The latest recorded failure was 15:28 IST, with retry eligibility at 16:28 IST. The 1–5 December windows remain provisional at next pages 2, 9, 8, 15 and 3. In a six-hour sample, seven native responses with request-phase diagnostics reported five `session_headers` failures and two `listing_headers` failures. Direct GeM listing and canary attachment checks failed, so the independent 20-bid reconciliation remains blocked and the number of missed bids is unknown.
+- The live 24-hour published feed returned **0 Complete BOQs out of 13 visible bids** at 16:01 IST. Recorded publication to first observation ranged from 25 minutes to 19 hours 25 minutes, with a median of 8 hours 20 minutes. First site visibility for each bid was not timed. Project A was 468,675,731 database bytes at 15:56 IST, with 16,324,269 bytes before the established ingestion guard.
+- Fresh dental candidate **GEM/2026/B/8353993** is visible in the all-location publication feed. The live pack source returns 11 extracted rows, an expected count of 11, and zero certified rows. Project A has stored hashes for the bid PDF, BOQ CSV and linked specification PDF. Direct attachment retrieval returned HTTP 503 and there is no specification review for the linked version. Use this candidate for the next current-source test of draft [PR #46](https://github.com/affvare-coder/Tenderscope/pull/46), including the latest amendments and row-to-page checks. The release also needs a changed-attachment case, a distinct buyer ATC and later-page navigation. The PR 13 seeds have zero certified rows each. Recorded counts are unavailable for 8281503, 50 for 8278976 and 189 for 8184612. Fresh official lifecycle confirmation remains unavailable.
+
+## Prior checkpoint — 5 December 2026, 14:05 IST
 
 ## First-page recovery observed and bounded evidence query added
 
