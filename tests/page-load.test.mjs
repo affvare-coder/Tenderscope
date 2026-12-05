@@ -2,22 +2,30 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import {assessBoqCompleteness} from '../boq-completeness.mjs';
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 const app = read('app.js');
 const between = (first, next) => app.slice(app.indexOf(first), app.indexOf(next));
 
-function documentTools({fromListing = false} = {}) {
+function documentTools({fromListing = false, source = {documents: [], items: []}} = {}) {
   const scripts = [], opened = [], messages = [];
-  const bid = {id: 'bid', bid_number: 'GEM/2026/B/1'};
-  const nodes = {bidDialog: {open: !fromListing, showModal() {this.open = true;}}};
+  const bid = {id: 'bid', bid_number: 'GEM/2026/B/8314170'};
+  const other = {id: 'other', bid_number: 'GEM/2026/B/8353993'};
+  const handlers = new Map();
+  const dialog = {open: !fromListing, showModal() {this.open = true;}, close() {this.open = false;},
+    addEventListener(name, handler) {handlers.set(name, handler);}};
+  const nodes = {bidDialog: dialog};
   if (!fromListing) nodes.detailFeedback = {};
   Object.defineProperty(nodes.detailBody = {}, 'innerHTML', {set(html) {
     for (const [, id] of html.matchAll(/id="([^"]+)"/g)) nodes[id] = {};
   }});
-  const packRequests = [], reviewRequests = [];
+  const packRequests = [], reviewRequests = [], linkedRequests = [], productAssessments = [];
+  const location = new URL('https://tenderscope-healthcare.netlify.app/');
+  const boqCompleteness = assessBoqCompleteness({...source,expectedCountEvidence:source.expected});
+  const all = [bid, other];
   const scope = vm.createContext({
-    window: {},
+    window: {addEventListener(name, handler) {handlers.set(name, handler);}},
     document: {
       createElement() {return {remove() {this.removed = true;}};},
       head: {append(script) {scripts.push(script);}},
@@ -25,25 +33,39 @@ function documentTools({fromListing = false} = {}) {
     setTimeout: () => 1,
     clearTimeout() {},
     $: id => id === 'detailFeedback' ? nodes[id] : (nodes[id] ??= {}),
-    byId: id => id === bid.id ? bid : null,
-    S: {selected: fromListing ? null : bid, detailRequest: 1, docs: new Map(), itemRows: new Map()},
+    byId: id => all.find(row => row.id === id) || (scope.S.selected?.id === id ? scope.S.selected : null),
+    S: {all, selected: fromListing ? null : bid, detailRequest: 1, docs: new Map(), itemRows: new Map()},
     AUTH: {session: {user: {id: 'member'}}},
     authClient: {},
-    currentPackSource: async id => {packRequests.push(id); return {bid, documents: [], items: []};},
-    api: path => path.startsWith('/rpc/representation_sources')
-      ? new Promise(resolve => reviewRequests.push(resolve)) : Promise.resolve([]),
-    history: {replaceState() {}}, location: {pathname: '/', search: ''},
+    currentPackSource: async id => {
+      packRequests.push(id);
+      return {...source, bid: scope.byId(id), boqCompleteness};
+    },
+    api: path => {
+      if (path.startsWith('/rpc/representation_sources')) return new Promise(resolve => reviewRequests.push(resolve));
+      if (path.startsWith('/tenders?')) return new Promise(resolve => linkedRequests.push(resolve));
+      return Promise.resolve([]);
+    },
+    history: {replaceState(_, __, value) {location.href = new URL(value,location).href;}},
+    location, URL, URLSearchParams,
+    eligibleRecord: () => true,
     packHistoryKey: () => 'current-pack',
     previousPackWarning: () => '',
     toast: msg => messages.push(msg),
   });
   for (const name of ['valueLabel','esc','sourceLink','reviewClock','locationPanel','lifecycleLabel',
     'deadline','money','displayValue','planningFromEmd','stamp','extended','lifecycle','bidderChecks',
-    'representationPanel','productsPanel','docPanel','timelinePanel','versionsPanel']) scope[name] = () => '';
+    'representationPanel','docPanel','timelinePanel','versionsPanel','buyerPage']) scope[name] = () => '';
+  scope.verifiedBidValue = () => ({});
+  scope.mapLinkedSpecificationPreview = items => items;
+  scope.productsPanel = (_items,_documents,_bid,_reviews,assessment) => {
+    productAssessments.push(assessment);
+    return assessment.label;
+  };
   scope.list = () => [];
-  vm.runInContext(between('async function openBid(', 'function askBid(') +
-    between('let studioLoad;', 'async function openFromLocation()') +
-    between('async function handleAction(', 'function selectView('), scope);
+  vm.runInContext(between('let locationRequest', 'function askBid(') +
+    between('let studioLoad;', 'function selectView(') +
+    between("$('closeDialog').onclick", "document.addEventListener('keydown'"), scope);
   const ready = script => {
     scope.window.TenderScopeDocs = {
       verifiedItems: items => items,
@@ -51,8 +73,10 @@ function documentTools({fromListing = false} = {}) {
     };
     script.onload();
   };
-  const clickAskAi = () => scope.handleAction({target: {closest: () => ({dataset: {id: bid.id, action: 'ai'}})}});
-  return {scope, scripts, opened, messages, ready, nodes, packRequests, reviewRequests, clickAskAi};
+  const clickAskAi = (row = bid) => scope.handleAction({target: {closest: () => ({dataset: {id: row.id, action: 'ai'}})}});
+  const route = hash => {location.hash = hash; return handlers.get('hashchange')();};
+  return {scope, scripts, opened, messages, ready, nodes, packRequests, reviewRequests, linkedRequests,
+    clickAskAi, route, bid, other, productAssessments, location};
 }
 
 test('Ask AI from a fresh bid card opens that bid and shares its pack source', async () => {
@@ -63,22 +87,22 @@ test('Ask AI from a fresh bid card opens that bid and shares its pack source', a
   assert.deepEqual(tools.packRequests, ['bid']);
   tools.ready(tools.scripts[0]);
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(tools.opened[0]?.bid.bid_number, 'GEM/2026/B/1');
-  assert.equal(tools.opened[0]?.tab, 'overview');
+  assert.equal(tools.opened[0]?.bid.bid_number, 'GEM/2026/B/8314170');
+  assert.equal(tools.opened[0]?.tab, 'ask-ai');
+  assert.equal(tools.opened[0]?.scrollToStudio, true);
   tools.reviewRequests[0]([]);
   await click;
 
   await tools.clickAskAi();
   assert.equal(tools.reviewRequests.length, 1);
   assert.equal(tools.opened.length, 2);
+  assert.deepEqual(tools.packRequests, ['bid']);
 });
 
 test('closing a bid before the Ask AI tools load discards the pending action', async () => {
   const tools = documentTools({fromListing: true});
   const click = tools.clickAskAi();
-  tools.nodes.bidDialog.open = false;
-  tools.scope.S.selected = null;
-  tools.scope.S.detailRequest++;
+  tools.nodes.closeDialog.onclick();
   tools.ready(tools.scripts[0]);
   tools.reviewRequests[0]([]);
   await click;
@@ -97,12 +121,54 @@ test('the first page loads the versioned app and requests document tools on dema
   const first = tools.scope.openDocumentStudio('bid', 'compliance');
   const latest = tools.scope.openDocumentStudio('bid', 'annexure');
   assert.equal(tools.scripts.length, 1);
-  assert.equal(tools.scripts[0].src, '/document-studio.js');
+  assert.match(tools.scripts[0].src, /^\/document-studio\.js\?v=\d+$/);
   tools.ready(tools.scripts[0]);
   await Promise.all([first, latest]);
   assert.deepEqual(tools.opened.map(options => options.tab), ['annexure']);
   await tools.scope.openDocumentStudio('bid', 'overview');
   assert.equal(tools.scripts.length, 1);
+});
+
+test('both BOQ panels use the same 11-item assessment before and after opening Studio', async () => {
+  const url = 'https://mkp.gem.gov.in/official.csv', hash = 'a'.repeat(64);
+  const source = {
+    documents: [{official_url:url, content_hash:hash, availability:'available'}],
+    expected: {count:11, source_type:'official_boq_csv', source_url:url, source_hash:hash, source_location:'Rows 1–11', verified:true},
+    items: Array.from({length:11}, (_, i) => ({item_number:i+1,item_key:String(i+1),name:'Buyer item '+(i+1),
+      quantity:1,unit:'each',specification:'View Specification',source_url:url,source_hash:hash})),
+  };
+  const tools = documentTools({fromListing:true,source});
+  const details = tools.route('bid='+encodeURIComponent(tools.other.bid_number));
+  tools.reviewRequests[0]([]);
+  await details;
+  assert.match(tools.nodes.detailProducts.innerHTML,/Official count 11 · 0 verified/);
+  const click = tools.clickAskAi(tools.other);
+  tools.ready(tools.scripts[0]);
+  await click;
+  assert.equal(tools.opened[0].boqCompleteness,tools.productAssessments[0]);
+  assert.equal(tools.opened[0].boqCompleteness.ready,false);
+  assert.deepEqual(tools.packRequests,['other']);
+});
+
+test('hash navigation switches an open bid, then closes without reviving a stale lookup', async () => {
+  const tools = documentTools({fromListing:true});
+  const first = tools.route('bid='+encodeURIComponent(tools.bid.bid_number));
+  const second = tools.route('bid='+encodeURIComponent(tools.other.bid_number));
+  assert.equal(tools.nodes.bidDialog.open,true);
+  assert.equal(tools.nodes.detailBidNo.textContent,tools.other.bid_number);
+  tools.reviewRequests[0]([]);
+  tools.reviewRequests[1]([]);
+  await Promise.all([first,second]);
+  assert.equal(tools.productAssessments.length,1);
+
+  const lookup = tools.route('bid=GEM%2F2026%2FB%2F9999999');
+  assert.equal(tools.nodes.bidDialog.open,false);
+  await tools.route('opportunities');
+  tools.linkedRequests[0]([{id:'late',bid_number:'GEM/2026/B/9999999'}]);
+  await lookup;
+  assert.equal(tools.nodes.bidDialog.open,false);
+  assert.equal(tools.scope.S.selected,null);
+  assert.equal(tools.location.hash,'#opportunities');
 });
 
 test('document tools can retry a failed load and respect detail and account changes', async () => {

@@ -6,7 +6,7 @@ await mkdir('dist', { recursive: true });
 const sourceSha = execFileSync('git', ['rev-parse','HEAD'], {encoding:'utf8'}).trim();
 const dirty = !!execFileSync('git', ['status','--porcelain','--untracked-files=all'], {encoding:'utf8'}).trim();
 await writeFile('dist/release.json', JSON.stringify({source_sha:sourceSha,dirty,built_at:new Date().toISOString()})+'\n');
-for (const name of ['index.html', 'app.js', 'styles.css', 'manifest.webmanifest', 'sw.js','commercial.js','commercial-api.mjs','commercial-drafts.mjs']) {
+for (const name of ['index.html', 'app.js', 'styles.css', 'manifest.webmanifest', 'sw.js','commercial.js','commercial-api.mjs','commercial-drafts.mjs','boq-completeness.mjs','product-quality.mjs']) {
   await copyFile(name, `dist/${name}`);
 }
 await copyFile('_redirects','dist/_redirects');
