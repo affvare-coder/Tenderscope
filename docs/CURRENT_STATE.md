@@ -1,4 +1,54 @@
-# Current state — 4 December 2026, 22:45 IST
+# Current state — 5 December 2026, 14:05 IST
+
+## First-page recovery observed and bounded evidence query added
+
+- The first eligible reserved retry after the 08:27 IST dispatcher release ran at 09:12 IST. Request `43212` advanced `publication-head:2026-12-05` from page 1 to page 3, preserving two completed pages and 20 scanned rows before `listing_headers` failed on page 3 after 10.96 seconds. Later attempts at 11:20 and 12:36 IST retained page 3. This verifies the bounded page-one recovery path and durable partial checkpoint; it does **not** verify the 5 December publication window.
+- The 1 to 5 December windows remain incomplete at pages 2, 9, 8, 15 and 3 respectively. Only a succeeded job carrying `COMPLETE_ORDERED_WINDOW` and `publication_order_verified=true` counts as verified ordered coverage. Queue activity, an ordered partial cursor, scanned rows and successful document work remain provisional and separate from official-source coverage.
+- `ops/acceptance/publication-recovery-evidence.sql` adds a read-only, redacted recovery report. It exposes bounded page counts, next page, retry timing and a classified source-gap reason; it never returns full payloads, cursors or GeM session state. Two repository tests protect the strict coverage receipt, provisional labels, read-only behavior and redaction boundary. No production function, schedule, database row or deployment changed.
+- Project A worker v41 remains active at digest `50306e8317895a304479dde657ac9d478dec735cdffcb9449ccd9ec67b14d522`. Official GeM transport is still degraded across publication and document requests. Continue the existing queue and observe completion; do not add a scheduler or increase request volume.
+
+## Prior checkpoint — 5 December 2026, 08:28 IST
+
+## First-page GeM retry live
+
+- [PR #52](https://github.com/affvare-coder/Tenderscope/pull/52) merged as `8efbfbff0e500fab914f31c8be759ba85c7e2231`. [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/47470399584), 139 local tests, the build, and the independent SQL test passed. The exact baseline lost priority once a failed first request wrote a cursor. The production correction reserves an existing worker turn once per UTC hour for an eligible daily scan with zero completed pages at the start of the document burst. The preceding discovery, recovery, expiry and active document turns retain their ordering. Request volume, saved cursors, backoff, leases and coverage rules are unchanged.
+- Hosted migration `20261205025707` applied at 08:27 IST. The live dispatcher matches tested digest `1b5ab6b3c8d88261733ddc40706b4390` and still grants execution only to the service role. Production held **468,339,859 database bytes**, leaving **16,660,141 bytes** before the ingestion guard. Six saved bids remain.
+- Request `43200` at 08:25 IST was a normal claim before the migration. It retried the 01:00 IST scan after nearly three hours of eligibility and hit a GeM network error. It preserved page one, zero completed pages, and the existing backoff. The next eligibility is 08:57 IST. Observe the first reserved claim after that time and confirm whether it completes a page. Retain the 1 to 4 December cursors, diagnose transport independently, and do not infer official coverage from worker activity.
+
+- Request `43201` at 08:28 IST returned `source_review` from the scheduled worker after deployment. The last publication attempt (`43200`) failed at `session_headers` after 2.38 seconds on page one. Among 41 failures from requests `43074` through `43200`, six carried publication diagnostics: five `session_headers` and one `listing_headers`. GeM returned no completed publication window in the overnight sample.
+- At about 08:29 IST the public feed reported 932 open bids, including 22 published within 24 hours. The Complete BOQ view returned zero, giving **0/22** for the site-visible fresh cohort. Its denominator does not establish how many qualifying bids GeM published during the source gap.
+
+## Prior checkpoint — 5 December 2026, 08:21 IST
+
+## Accurate linked-schedule citations
+
+- [PR #51](https://github.com/affvare-coder/Tenderscope/pull/51) merged as `3b4c2ccfe53fa185eca2b3962427c1ffe8c45b1a`. [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/47469486935), 139 local tests, the build and an independent PostgreSQL fixture passed. The fixture reproduced the original page-one citation on both rows, verified the corrected pages 1 and 2, rejected eleven invalid page cases, and checked the old worker payload, changed source, amendment, leases and permissions.
+- Project A applied hosted migration `20261205024828` at 08:18 IST. Readback matches tested function digest `f9847e120ef16e87471a61423d11030c`, with service-only execution. The first subsequent scheduled worker response, request `43199` at 08:20 IST, reported `document_processed`. The six saved bids are intact. Allocated database size was **468,323,475 bytes**, **16,676,525 bytes** below the ingestion guard.
+- [Draft PR #46](https://github.com/affvare-coder/Tenderscope/pull/46) at `9241a2c2a0514e6396a662d6d65e6dd7df471f22` now supplies the actual PDF page count. The writer requires a complete ordered page sequence and records each row's citation. Seven mocked checks, all 160 local tests, the build and [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/47469828153) passed. The worker and website release remain gated on fresh official-source checks, changed attachments, distinct buyer ATC, and later-page navigation on the exact release candidate. No live multi-page certification was observed and no historic citation was rewritten.
+
+## GeM discovery coverage
+
+- The overnight sample from 00:08 to 08:11 IST contains 91 successful HTTP responses, including 41 reporting source or worker failure, 33 source reviews and eight documents processed. None reports a completed publication window. At 08:21 IST, the 01:00 IST publication scan was queued on page one after five attempts. The 1 to 4 December windows were on pages 2, 9, 8 and 12. The last recorded error for the 5 December scan was a GeM request that did not complete.
+- Next, trace why the eligible 5 December publication job stopped receiving attempts after 05:20 IST. Identify the affected request phases from existing worker diagnostics before choosing a recovery change. Keep current cursors and request budgets. Exercise a fresh official-source case for PR #46 when reachable, then record the actual readiness denominator and independently reconcile the latest GeM sample.
+
+## Prior checkpoint — 5 December 2026, 00:08 IST
+
+## Printed pack quantities and certification page guard
+
+- [PR #46](https://github.com/affvare-coder/Tenderscope/pull/46) at `2544e4034972f54201235fded0a7eff7e8880b67` adds a bounded quantity check for the seven-column linked-schedule reader. It requires an exact item match and printed pack size plus unit or a recognized dozen count. It keeps the buyer wording and asks the buyer to confirm the required pack and order unit. Unsupported conversions stay unresolved.
+- The checker reproduced seven conversions in the pinned 192-row hospital extracts for GEM/2026/B/8336335. Five rows print two packets of ten burs and two rows print 75 dozen. Bare packet counts did not reconcile. This tests the arithmetic on known rows without certifying the six-page schedule.
+- Verified that Project A’s live `finish_bid_source_pair` still pins certified row locations to page 1. The draft reader now withholds proof when a row refers to a later page. A test with mocked source reads confirmed that a clean page-one row can take the existing proof path while converted or later-page rows stay provisional. Multi-page certification needs the database to validate and record the actual page. Current GeM source and amendment checks also remain open. [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/47399699542), 160 local tests and the build passed. PR #46 remains a draft.
+- At 00:08 IST Project A had **16,848,557 bytes** before its ingestion guard, with six saved bids. Native request `43072` returned a source/worker failure at 00:00 IST and request `43073` returned a source review at 00:05 IST. Neither response established a completed publication window.
+
+## Prior checkpoint — 4 December 2026, 23:59 IST
+
+## Live queue rotation and hospital BOQ reconciliation
+
+- [PR #48](https://github.com/affvare-coder/Tenderscope/pull/48) is active. Native request `43061` retried the 4 December publication window on page 12 at 23:20 IST and encountered a GeM listing request failure. Native request `43063` took the long-waiting 12 November window at 23:28 IST, reached page 290, and preserved that page after a GeM session request failure. This exercises the rotation on a saved window. Full ordered discovery for 1–4 December remains open at pages 2, 9, 8 and 12 respectively. Request `43071` completed a source review at 23:56 IST.
+- The separate buyer PDF section counts and the pinned CSV input for GEM/2026/B/8336335 each total 192. Two text comparisons both aligned the item wording, amount and unit on **103** rows. An additional **12** align through buyer-printed pack arithmetic or an aggregate amount, **three** have identity text in a separate PDF field, and **74** need row review. One difference is 10 packets versus 2,000 units of lancets with no printed packet size. Full PDF re-fetch, visual evidence for ambiguous rows, pack checks and latest amendments remain pending. No BOQ or compliant row was certified.
+- At 23:59 IST Project A held **468,151,443 database bytes**, **16,848,557 bytes** below the ingestion guard, with six saved bids. [PR #46](https://github.com/affvare-coder/Tenderscope/pull/46) remains in draft.
+
+## Prior checkpoint — 4 December 2026, 22:45 IST
 
 ## Publication queue rotation live
 
