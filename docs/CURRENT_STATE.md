@@ -1,4 +1,13 @@
-# Current state — 5 December 2026, 16:02 IST
+# Current state — 5 December 2026, 19:00 IST
+
+## Publication retry liveness is now separate from source coverage
+
+- Branch `test/publication-retry-liveness-20261205` extends the read-only recovery report with a bounded retry status and elapsed eligible-wait time. It distinguishes active backoff, an eligible wait below four hours and an eligible wait above the existing four-hour recovery cadence. These fields do not alter or upgrade `evidence_scope`; only the strict completed ordered-window receipt remains verified coverage.
+- Live Project A evidence at about 19:00 IST found the 3 December window eligible for 77,266 seconds (21 hours 27 minutes) and the 2 December window eligible for 90,949 seconds (25 hours 16 minutes), both labelled `ELIGIBLE_WAIT_OVER_4H`. Their cursors remain on pages 8 and 9 with 70 and 80 scanned rows. The 1, 4 and 5 December windows were eligible for under four hours. All five remain provisional and their latest recorded gap is an official-source network error. This separates a queue-liveness concern from the continuing GeM transport gap; it does not establish missed-bid counts.
+- All 144 repository tests, the build, `git diff --check`, and a 10-case read-only PostgreSQL fixture passed. The fixture covers verified completion, active backoff, an overdue eligible retry and strict zero-error coverage. No production function, schedule, database row, deployment or request volume changed.
+- Before any dispatcher change, inspect why the eligible 2 and 3 December daily windows did not receive a turn under the deployed rotation and reproduce the live ordering in an isolated fixture. Keep the current scheduler and saved cursors. A production migration or canary still requires interactive approval.
+
+## Prior checkpoint — 5 December 2026, 16:02 IST
 
 ## Read-only GeM recovery reporting merged
 

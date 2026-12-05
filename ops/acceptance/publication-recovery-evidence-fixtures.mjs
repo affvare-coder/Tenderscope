@@ -2,7 +2,8 @@
 // Pure SELECT. Any wrong or absent classification fails the query.
 import {readFileSync} from 'node:fs';
 const sql = readFileSync(new URL('./publication-recovery-evidence.sql', import.meta.url), 'utf8');
-const report = sql.trim().replace(/;$/, '').replace('public.sync_jobs', 'fixture_jobs')
+const report = sql.trim().replace(/;$/, '').replaceAll('statement_timestamp()', '(SELECT at FROM fixture_clock)')
+  .replace('public.sync_jobs', 'fixture_jobs')
   .replace('public.sync_job_failures', 'fixture_failures');
 process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
   VALUES
@@ -16,15 +17,23 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
     (8, 'coverage not proven', 'succeeded', 2, '{"publication_coverage_status":null}', false),
     (9, 'queued', 'queued', 2, '{}', false),
     (10, 'no completed page', 'queued', 0, '{}', false)
+), fixture_clock AS (
+  SELECT timestamptz '2026-12-05 12:00:00+00' AS at
 ), fixture_jobs AS (
   SELECT id, 'publication-head:' || (current_date - id)::text AS dedupe_key,
-    state, 1 AS attempts, 0 AS failure_streak, now() AS available_at, now() AS updated_at,
+    state, 1 AS attempts, 0 AS failure_streak,
+    CASE id
+      WHEN 9 THEN fixture_clock.at - interval '5 hours'
+      WHEN 10 THEN fixture_clock.at + interval '30 minutes'
+      ELSE fixture_clock.at
+    END AS available_at,
+    fixture_clock.at AS updated_at,
     '{"kind":"publication"}'::jsonb AS payload, '{"publication":{"page":3}}'::jsonb AS cursor,
     jsonb_strip_nulls(
       '{"publication_order_verified":true,"publication_coverage_status":"COMPLETE_ORDERED_WINDOW","publication_completed_at":"2026-12-05T08:00:00.000Z","coverage_errors":0}'::jsonb
       || jsonb_build_object('publication_pages', pages) || patch
     ) AS stats
-  FROM cases
+  FROM cases CROSS JOIN fixture_clock
 ), fixture_failures AS (
   SELECT NULL::int AS job_id, NULL::timestamptz AS recorded_at,
     NULL::timestamptz AS retry_at, NULL::text AS error WHERE false
@@ -33,7 +42,16 @@ ${report}
 ), checks AS (
   SELECT (a.verified_ordered_window IS NOT DISTINCT FROM c.expected AND
     a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
-      WHEN c.pages > 0 THEN 'PROVISIONAL_PARTIAL_PROGRESS' ELSE 'SOURCE_GAP_NO_COMPLETED_PAGE' END)
+      WHEN c.pages > 0 THEN 'PROVISIONAL_PARTIAL_PROGRESS' ELSE 'SOURCE_GAP_NO_COMPLETED_PAGE' END) AND
+    a.retry_status IS NOT DISTINCT FROM (CASE
+      WHEN c.expected THEN 'COMPLETE_NO_RETRY'
+      WHEN c.state <> 'queued' THEN 'NOT_QUEUED'
+      WHEN c.id = 9 THEN 'ELIGIBLE_WAIT_OVER_4H'
+      WHEN c.id = 10 THEN 'BACKOFF_ACTIVE'
+      ELSE 'ELIGIBLE_WAIT_UNDER_4H' END) AND
+    a.eligible_wait_seconds IS NOT DISTINCT FROM (CASE
+      WHEN c.state = 'queued' AND c.id = 9 THEN 18000::bigint
+      ELSE NULL::bigint END)
   ) AS passed
   FROM cases c LEFT JOIN actual a ON a.publication_day = current_date - c.id
 )
