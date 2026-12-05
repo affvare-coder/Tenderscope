@@ -7,9 +7,15 @@ const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8'
 const app = read('app.js');
 const between = (first, next) => app.slice(app.indexOf(first), app.indexOf(next));
 
-function documentTools() {
+function documentTools({fromListing = false} = {}) {
   const scripts = [], opened = [], messages = [];
-  const nodes = {bidDialog: {open: true}, detailFeedback: {}};
+  const bid = {id: 'bid', bid_number: 'GEM/2026/B/1'};
+  const nodes = {bidDialog: {open: !fromListing, showModal() {this.open = true;}}};
+  if (!fromListing) nodes.detailFeedback = {};
+  Object.defineProperty(nodes.detailBody = {}, 'innerHTML', {set(html) {
+    for (const [, id] of html.matchAll(/id="([^"]+)"/g)) nodes[id] = {};
+  }});
+  const packRequests = [], reviewRequests = [];
   const scope = vm.createContext({
     window: {},
     document: {
@@ -18,17 +24,26 @@ function documentTools() {
     },
     setTimeout: () => 1,
     clearTimeout() {},
-    $: id => nodes[id],
-    byId: () => ({}),
-    S: {selected: {id: 'bid'}, detailRequest: 1},
+    $: id => id === 'detailFeedback' ? nodes[id] : (nodes[id] ??= {}),
+    byId: id => id === bid.id ? bid : null,
+    S: {selected: fromListing ? null : bid, detailRequest: 1, docs: new Map(), itemRows: new Map()},
     AUTH: {session: {user: {id: 'member'}}},
     authClient: {},
-    currentPackSource: async () => ({bid: {bid_number: 'GEM/2026/B/1'}, documents: [], items: []}),
+    currentPackSource: async id => {packRequests.push(id); return {bid, documents: [], items: []};},
+    api: path => path.startsWith('/rpc/representation_sources')
+      ? new Promise(resolve => reviewRequests.push(resolve)) : Promise.resolve([]),
+    history: {replaceState() {}}, location: {pathname: '/', search: ''},
     packHistoryKey: () => 'current-pack',
     previousPackWarning: () => '',
     toast: msg => messages.push(msg),
   });
-  vm.runInContext(between('let studioLoad;', 'async function openFromLocation()'), scope);
+  for (const name of ['valueLabel','esc','sourceLink','reviewClock','locationPanel','lifecycleLabel',
+    'deadline','money','displayValue','planningFromEmd','stamp','extended','lifecycle','bidderChecks',
+    'representationPanel','productsPanel','docPanel','timelinePanel','versionsPanel']) scope[name] = () => '';
+  scope.list = () => [];
+  vm.runInContext(between('async function openBid(', 'function askBid(') +
+    between('let studioLoad;', 'async function openFromLocation()') +
+    between('async function handleAction(', 'function selectView('), scope);
   const ready = script => {
     scope.window.TenderScopeDocs = {
       verifiedItems: items => items,
@@ -36,8 +51,39 @@ function documentTools() {
     };
     script.onload();
   };
-  return {scope, scripts, opened, messages, ready};
+  const clickAskAi = () => scope.handleAction({target: {closest: () => ({dataset: {id: bid.id, action: 'ai'}})}});
+  return {scope, scripts, opened, messages, ready, nodes, packRequests, reviewRequests, clickAskAi};
 }
+
+test('Ask AI from a fresh bid card opens that bid and shares its pack source', async () => {
+  const tools = documentTools({fromListing: true});
+  const click = tools.clickAskAi();
+  assert.equal(tools.nodes.bidDialog.open, true);
+  assert.equal(tools.nodes.detailFeedback.textContent, 'Opening document tools…');
+  assert.deepEqual(tools.packRequests, ['bid']);
+  tools.ready(tools.scripts[0]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(tools.opened[0]?.bid.bid_number, 'GEM/2026/B/1');
+  assert.equal(tools.opened[0]?.tab, 'overview');
+  tools.reviewRequests[0]([]);
+  await click;
+
+  await tools.clickAskAi();
+  assert.equal(tools.reviewRequests.length, 1);
+  assert.equal(tools.opened.length, 2);
+});
+
+test('closing a bid before the Ask AI tools load discards the pending action', async () => {
+  const tools = documentTools({fromListing: true});
+  const click = tools.clickAskAi();
+  tools.nodes.bidDialog.open = false;
+  tools.scope.S.selected = null;
+  tools.scope.S.detailRequest++;
+  tools.ready(tools.scripts[0]);
+  tools.reviewRequests[0]([]);
+  await click;
+  assert.equal(tools.opened.length, 0);
+});
 
 test('the first page loads the versioned app and requests document tools on demand', async () => {
   const page = read('index.html');

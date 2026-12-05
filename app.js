@@ -563,7 +563,7 @@ function versionsPanel(versions) {
   if (!versions.length) return '<p class="section-note">No earlier document versions have been recorded.</p>';
   return `<div class="versions-list">${versions.map(version => `<div><strong>${esc(version.filename || version.title || version.document_key || 'Document')} · v${esc(version.version_no ?? '?')}</strong><span>${esc(stamp(version.detected_at || version.created_at || version.first_detected_at))}</span>${officialUrl(version.official_url) ? sourceLink(version.official_url, 'Source URL ↗', 'timeline-source') : ''}</div>`).join('')}</div><p class="section-note">Version records show observed changes. A source URL may now serve the latest file; it is not a stored copy of the earlier document.</p>`;
 }
-async function openBid(id, { updateLocation = true, preserveView = false } = {}) {
+async function openBid(id, { updateLocation = true, preserveView = false, studioTab } = {}) {
   const t = byId(id);
   if (!t) return;
   const sameBid=preserveView&&S.selected?.id===id;
@@ -584,6 +584,7 @@ async function openBid(id, { updateLocation = true, preserveView = false } = {})
   $('bidDialog').scrollTop=scrollTop;
   if (updateLocation) history.replaceState(null, '', `${location.pathname}${location.search}#bid=${encodeURIComponent(t.bid_number)}`);
   const packSource=currentPackSource(id);
+  const studioOpening = studioTab && openDocumentStudio(id, studioTab, packSource);
   const responses = await Promise.allSettled([
     packSource.then(source=>source.documents),
     api(`/tender_events?select=event_code,event_type,detected_at,previous_value,new_value,source_url&tender_id=eq.${encodeURIComponent(id)}&order=detected_at.desc,id.desc&limit=24`),
@@ -592,7 +593,7 @@ async function openBid(id, { updateLocation = true, preserveView = false } = {})
     api(`/current_tender_buyer_reviews?select=*&tender_id=eq.${encodeURIComponent(id)}&limit=1`),
     api(`/rpc/representation_sources?p_tender_id=${encodeURIComponent(id)}`)
   ]);
-  if (request !== S.detailRequest || S.selected?.id !== id) return;
+  if (request !== S.detailRequest || S.selected?.id !== id) return studioOpening;
   $('detailBuyerReview').innerHTML=responses[4].status==='fulfilled'?bidderChecks(responses[4].value[0]):'<p class="section-note">Eligibility evidence could not load. Check the official bid PDF.</p>';
   const detailSource=responses[3].status==='fulfilled'?responses[3].value:null;
   $('detailRepresentation').innerHTML=responses[5]?.status==='fulfilled'?representationPanel(t,responses[5].value,detailSource?.items||[]):'<p>Source review unavailable. Open the official documents below.</p>';
@@ -603,11 +604,11 @@ async function openBid(id, { updateLocation = true, preserveView = false } = {})
     if(warning)$('detailPackWarning').textContent=warning;
   }
   $('detailProducts').innerHTML=responses[3].status==='fulfilled'&&responses[0].status==='fulfilled'?productsPanel(detailSource.items,detailSource.documents,{expected_item_count_evidence:detailSource.expected,csv_rows_matched:detailSource.csv_rows_matched}):'<p class="section-note">Product rows could not load. Reopen the bid to retry; official documents remain available.</p>';
-  $('detailFeedback').textContent = '';
   [['detailDocuments', docPanel], ['detailTimeline', timelinePanel], ['detailVersions', versionsPanel]].forEach(([target, renderer], index) => {
     const result = responses[index];
     $(target).innerHTML = result.status === 'fulfilled' ? renderer(result.value) : `<div class="error-card">${['Documents', 'Recent changes', 'Document history'][index]} could not load. Close and reopen this bid to retry.</div>`;
   });
+  return studioOpening;
 }
 function askBid(id) {
   const t = byId(id); if (!t) return;
@@ -678,7 +679,7 @@ function loadDocumentStudio() {
   return studioLoad;
 }
 let studioRequest = 0;
-async function openDocumentStudio(id,tab) {
+async function openDocumentStudio(id,tab,packSource) {
  if(!byId(id))return;
  const request = ++studioRequest, detailRequest = S.detailRequest;
  const owner = AUTH.session?.user?.id;
@@ -686,7 +687,7 @@ async function openDocumentStudio(id,tab) {
   S.selected?.id === id && owner === AUTH.session?.user?.id && $('bidDialog').open;
  $('detailFeedback').textContent = 'Opening document tools…';
  try {
-  const [studio, source] = await Promise.all([loadDocumentStudio(), currentPackSource(id)]);
+  const [studio, source] = await Promise.all([loadDocumentStudio(), packSource ?? currentPackSource(id)]);
   if (!current()) return;
   $('detailFeedback').textContent = '';
   const {bid,documents,items}=source;
@@ -734,7 +735,10 @@ async function handleAction(event) {
   const id = button.dataset.id;
   if (button.dataset.action === 'detail') await openBid(id);
   else if (button.dataset.action === 'refresh-detail') await refreshSelectedBid();
-  else if (button.dataset.action === 'ai') await openDocumentStudio(id,'overview');
+  else if (button.dataset.action === 'ai') {
+    if (S.selected?.id === id && $('bidDialog').open) await openDocumentStudio(id,'overview');
+    else await openBid(id,{studioTab:'overview'});
+  }
   else if (['prepare-docs','prepare-annexures'].includes(button.dataset.action)) await openDocumentStudio(id,button.dataset.action==='prepare-annexures'?'annexure':'compliance');
   else if (button.dataset.action === 'download') await requestMemberAction({kind:'download',document_id:button.dataset.documentId,filename:button.dataset.filename});
   else if (button.dataset.action === 'clear-filters') resetFilters();
