@@ -1,4 +1,12 @@
-# Current state — 5 December 2026, 08:21 IST
+# Current state — 5 December 2026, 08:28 IST
+
+## First-page GeM retry live
+
+- [PR #52](https://github.com/affvare-coder/Tenderscope/pull/52) merged as `8efbfbff0e500fab914f31c8be759ba85c7e2231`. [CI](https://github.com/affvare-coder/Tenderscope/actions/runs/47470399584), 139 local tests, the build, and the independent SQL test passed. The exact baseline lost priority once a failed first request wrote a cursor. The production correction reserves an existing worker turn once per UTC hour for an eligible daily scan with zero completed pages at the start of the document burst. The preceding discovery, recovery, expiry and active document turns retain their ordering. Request volume, saved cursors, backoff, leases and coverage rules are unchanged.
+- Hosted migration `20261205025707` applied at 08:27 IST. The live dispatcher matches tested digest `1b5ab6b3c8d88261733ddc40706b4390` and still grants execution only to the service role. Production held **468,339,859 database bytes**, leaving **16,660,141 bytes** before the ingestion guard. Six saved bids remain.
+- Request `43200` at 08:25 IST was a normal claim before the migration. It retried the 01:00 IST scan after nearly three hours of eligibility and hit a GeM network error. It preserved page one, zero completed pages, and the existing backoff. The next eligibility is 08:57 IST. Observe the first reserved claim after that time and confirm whether it completes a page. Retain the 1 to 4 December cursors, diagnose transport independently, and do not infer official coverage from worker activity.
+
+## Prior checkpoint — 5 December 2026, 08:21 IST
 
 ## Accurate linked-schedule citations
 
