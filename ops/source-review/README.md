@@ -5,3 +5,7 @@ The linked-schedule path reads the GeM CSV independently and compares each row w
 A catalogue review reserves one additional existing turn in eight for fresh or closing-soon sources. The hourly listing recheck reservation recovers earlier exclusions through a fresh official lookup. It uses the ordinary discovery writer and preserves first observation.
 
 Group tenderscope_private.bid_source_checks by outcome for operational checks. public.verified_boq_bids is the live certification count. Intersect it with the published24 feed cohort to calculate rolling fresh BOQ readiness. Technical offer readiness also requires participant and OEM evidence.
+
+For a scanned specification, run `node ops/source-review/ocr-page.mjs <local-pdf> <expected-sha256> <page>` with local Poppler `pdftoppm` and Tesseract English already installed. The local command checks the source hash, renders only the selected page and emits provisional text with word boxes, confidence and tool versions. Check the text and uncertain numbers against the original page. The command has no network or database access and creates no bid or certification records.
+
+Run `node ops/acceptance/ocr-page-8353993.mjs <local-official-pdf>` to check the known one-page scanned source for GEM/2026/B/8353993. The fixture verifies the matched source, repeatability, preservation of the ambiguous printed analog length and rejection of a wrong hash or missing page.
