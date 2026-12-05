@@ -3,7 +3,7 @@ import {csvRows} from './products.mjs';
 import {annotationLabel} from './attachment-roles.mjs';
 import {fetchOfficialDocument} from './documents.mjs';
 import {officialScheduleCount} from './official-count.mjs';
-import {compareSchedule} from './schedule-pdf.mjs';
+import {compareSchedulePages} from './schedule-pdf.mjs';
 import {createGemClient} from './gem.mjs';
 const clean=s=>s.replace(/\s+/g,' ').trim();
 const key=s=>clean(s).toLowerCase();
@@ -20,7 +20,7 @@ export async function checkParent(pdf,job,rows,pdfjs,facts={}) {
   if(!ts.length)return null;
   const strings=ts.map(t=>t.str.trim());const raw=strings.join(' ');
   if(pg===1&&!raw.toUpperCase().match(/GEM\/\d{4}\/B\/\d+/g)?.includes(job.bid))return null;
-  if(pg<=5)for(const [name,fact] of Object.entries(readBidFields(ts,pg))){
+  if(pg<=5)for(const [name,fact] of Object.entries(readBidFields(ts,pg,key=>conflicts.add(key)))){
    if(['category','total'].includes(name)||conflicts.has(name))continue;
    if(facts[name] && facts[name].value!==fact.value){delete facts[name];conflicts.add(name);}
    else facts[name]=fact;
@@ -86,20 +86,26 @@ export async function reviewSchedulePair(job,pdfjs,workerModule){
  const n=officialScheduleCount(csv.bytes);if(!n)return {error:'official_count_unresolved'};
  const records=csvRows(new TextDecoder('utf-8',{fatal:true}).decode(csv.bytes));
  const pdf=await pdfjs.getDocument(pdfOptions(spec.bytes)).promise;
+ const specificationPageCount=pdf.numPages;
  let rows;
  try{
-  if(pdf.numPages!==1)return {error:'multi_page_specification_pending'};
-  const page=await pdf.getPage(1);const ops=await page.getOperatorList();
-  if(ops.fnArray.some(x=>['paintImageXObject','paintInlineImageXObject','paintImageMaskXObject','paintFormXObjectBegin'].some(k=>pdfjs.OPS[k]===x)))return {error:'image_review_required'};
-  rows=compareSchedule((await page.getTextContent()).items,records);
+  if(specificationPageCount<1||specificationPageCount>24)return {error:'specification_page_budget_exceeded'};
+  const pages=[];
+  for(let pageNumber=1;pageNumber<=specificationPageCount;pageNumber++){
+   const page=await pdf.getPage(pageNumber);const ops=await page.getOperatorList();
+   if(ops.fnArray.some(x=>['paintImageXObject','paintInlineImageXObject','paintImageMaskXObject','paintFormXObjectBegin'].some(k=>pdfjs.OPS[k]===x)))return {error:'image_review_required'};
+   pages.push((await page.getTextContent()).items);page.cleanup();
+  }
+  rows=compareSchedulePages(pages,records);
  }finally{await pdf.destroy();}
  if(!rows||n!==rows.length)return {error:'schedule_layout_or_cells_unresolved'};
- const data={sha:job.sha,csv:job.csv,csv_sha:job.csv_sha,rows,n,parent_sha:job.parent_sha};
+ const data={sha:job.sha,csv:job.csv,csv_sha:job.csv_sha,rows,n,parent_sha:job.parent_sha,specification_page_count:specificationPageCount};
  
  const main=await fetchOfficialDocument(job.parent,{maxBytes:4000000,timeoutMs:8000});
  if(main.content_hash!==job.parent_sha)return {error:'parent_version_changed'};
  const parent=await pdfjs.getDocument(pdfOptions(main.bytes)).promise;
  let proof;const facts={};try{proof=await checkParent(parent,job,rows,pdfjs,facts);}finally{await parent.destroy();}
+ if(!/^Yes$/i.test(facts.ra?.value||'')){delete facts.ra_rule;delete facts.ra_elimination;}
  data.facts=facts;
  if(!proof||job.extra_files||rows.some(r=>r.question))return data;
  const gem=createGemClient({maxAttempts:1,requestTimeoutMs:5500,maxPagesPerLane:1});

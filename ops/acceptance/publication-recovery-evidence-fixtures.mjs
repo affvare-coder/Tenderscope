@@ -15,8 +15,10 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
     (6, 'string error count', 'succeeded', 2, '{"coverage_errors":"0"}', false),
     (7, 'order not proven', 'succeeded', 2, '{"publication_order_verified":false}', false),
     (8, 'coverage not proven', 'succeeded', 2, '{"publication_coverage_status":null}', false),
-    (9, 'queued', 'queued', 2, '{}', false),
-    (10, 'no completed page', 'queued', 0, '{}', false)
+    (9, 'overdue queued', 'queued', 2, '{}', false),
+    (10, 'active backoff', 'queued', 0, '{}', false),
+    (11, 'recently eligible', 'queued', 2, '{}', false),
+    (12, 'just eligible no page', 'queued', 0, '{}', false)
 ), fixture_clock AS (
   SELECT timestamptz '2026-12-05 12:00:00+00' AS at
 ), fixture_jobs AS (
@@ -25,6 +27,8 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
     CASE id
       WHEN 9 THEN fixture_clock.at - interval '5 hours'
       WHEN 10 THEN fixture_clock.at + interval '30 minutes'
+      WHEN 11 THEN fixture_clock.at - interval '2 hours'
+      WHEN 12 THEN fixture_clock.at
       ELSE fixture_clock.at
     END AS available_at,
     fixture_clock.at AS updated_at,
@@ -51,6 +55,8 @@ ${report}
       ELSE 'ELIGIBLE_WAIT_UNDER_4H' END) AND
     a.eligible_wait_seconds IS NOT DISTINCT FROM (CASE
       WHEN c.state = 'queued' AND c.id = 9 THEN 18000::bigint
+      WHEN c.state = 'queued' AND c.id = 11 THEN 7200::bigint
+      WHEN c.state = 'queued' AND c.id = 12 THEN 0::bigint
       ELSE NULL::bigint END)
   ) AS passed
   FROM cases c LEFT JOIN actual a ON a.publication_day = current_date - c.id

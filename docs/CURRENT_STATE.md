@@ -1,4 +1,13 @@
-# Current state — 5 December 2026, 19:00 IST
+# Current state — 6 December 2026, 00:05 IST
+
+## Older publication windows rotated; ordered coverage is still blocked
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) now includes current `main` (`971a88cd7c90a38720a4aeb209548d7912daa767`) and extends its deterministic PostgreSQL fixture from 10 to 12 cases. The fixture now executes all three queued retry states: active backoff, eligible for under four hours, and eligible for over four hours. It also checks elapsed wait values of zero, two hours and five hours while preserving the independent coverage classification.
+- Live Project A evidence around midnight shows that the 3 December window received attempt 12 at 23:28 IST and the 2 December window received attempt 6 at 20:25 IST. Neither advanced beyond pages 8 and 9 or 70 and 80 scanned rows. The 4 and 1 December windows were then eligible for about 6 hours 37 minutes and 6 hours 35 minutes. The 5 and 3 December windows were in backoff. This demonstrates that rotation is active, but source retries still fail and eligible wait is uneven.
+- The 1 to 5 December windows all remain `PROVISIONAL_PARTIAL_PROGRESS`; their latest recorded gap is `OFFICIAL_SOURCE_NETWORK_ERROR`. No missed-bid count, completed ordered window, BOQ certification or pack verification is inferred from attempts, cursors or scanned rows.
+- All 170 repository tests, the build, `git diff --check`, and the expanded 12/12 read-only PostgreSQL fixture passed. No production function, scheduler, database row, deployment, credential, request volume or saved cursor changed. The next production-facing step remains an interactively approved dispatcher canary only after the live ordering is reproduced in isolation.
+
+## Prior checkpoint — 5 December 2026, 19:00 IST
 
 ## Publication retry liveness is now separate from source coverage
 

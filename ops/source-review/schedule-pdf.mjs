@@ -1,7 +1,26 @@
-// Match a native, single-page specification schedule to every original CSV row.
-// Extra text, omitted rows, scanned pages and unrecognised column layouts stay pending.
+// Match a native specification schedule to the original CSV rows.
 const flat=s=>String(s??'').replace(/\s+/g,' ').trim();
 const normalizedCell=s=>flat(s).replace(/\s+/g,'');
+const individualUnits=new Map([
+ ['no','piece'],['nos','piece'],['each','piece'],['pc','piece'],['pcs','piece'],['piece','piece'],['pieces','piece'],
+ ['bur','bur'],['burs','bur'],
+]);
+function positiveCount(value){
+ const digits=flat(value);
+ return /^\d{1,15}$/.test(digits)&&Number(digits)>0?Number(digits):null;
+}
+export function printedQuantityConversion(buyerQuantity,buyerUnit,csvQuantity,csvUnit){
+ const packs=positiveCount(buyerQuantity),total=positiveCount(csvQuantity);
+ const target=individualUnits.get(flat(csvUnit).toLowerCase());
+ if(!packs||!total||!target)return null;
+ const printed=flat(buyerUnit);
+ const pack=printed.match(/^(?:packs?|packets?|boxes|box) of (\d{1,15}) ([a-z]+)$/i);
+ const dozen=/^(?:doz\.?|dozens?)$/i.test(printed);
+ const each=dozen?12:positiveCount(pack?.[1]);
+ const contentUnit=dozen?'piece':individualUnits.get(pack?.[2]?.toLowerCase());
+ if(!each||contentUnit!==target||packs*each!==total)return null;
+ return {buyer_quantity:flat(buyerQuantity),buyer_unit:printed,csv_quantity:flat(csvQuantity),csv_unit:flat(csvUnit),units_per_pack:each};
+}
 function joinCell(tokens){
  let value='',last=null;
  for(const token of tokens){
@@ -12,13 +31,13 @@ function joinCell(tokens){
  }
  return flat(value);
 }
-export function compareSchedule(tokens,records) {
- if(records.length<2 || records.length>501)return null;
+export function compareSchedule(tokens,records,{firstOrdinal=1,page=1,allowPrefix=false}={}) {
+ if(records.length<2 || records.length>501 || !Number.isSafeInteger(firstOrdinal) || firstOrdinal<1 || !Number.isSafeInteger(page) || page<1)return null;
  const cols=records[0].map(v=>flat(v).toLowerCase());
  const required=['item number','item title','item description','item quantity','unit of measure','consignee id','delivery period (in number of days)'];
  if(cols.length!==required.length||!required.every((k,i)=>k===cols[i]))return null;
  const data=tokens.filter(t=>t.str?.trim() && t.transform?.length===6);
- const pos=data.findIndex(t=>flat(t.str)==='1' && data.some(h=>h.transform[5]>t.transform[5] && /^(Quantity|Qty)$/i.test(flat(h.str))));
+ const pos=data.findIndex(t=>flat(t.str)===String(firstOrdinal) && data.some(h=>h.transform[5]>t.transform[5] && /^(Quantity|Qty)$/i.test(flat(h.str))));
  if(pos<1)return null;
  const head=data.slice(0,pos).map(t=>flat(t.str)).join(' ');
  const seven=/^Item Number Item Title Item Description Item Quantity Unit of Measure Consignee ID Delivery Period \(In number of days\)$/i.test(head);
@@ -38,14 +57,16 @@ export function compareSchedule(tokens,records) {
   for(let i=0;i<6;i++)starts[i]=x[i+1]-Math.min(12,(x[i+1]-x[i])/5);
  }
  for(const [i,r] of rows.entries()){
-  if(r.length!==7||r[0].trim()!==String(i+1)||data[cursor]?.str.trim()!==r[0].trim()||Math.abs(data[cursor].transform[4]-left)>13)return null;
+  if(allowPrefix && i>0 && cursor===data.length)break;
+  const ordinal=firstOrdinal+i;
+  if(r.length!==7||r[0].trim()!==String(ordinal)||data[cursor]?.str.trim()!==r[0].trim()||Math.abs(data[cursor].transform[4]-left)>13)return null;
   const begin=cursor;cursor++;
   // The serial is the leftmost column. Every token must be assigned, in order.
-  while(cursor<data.length && !(Math.abs(data[cursor].transform[4]-left)<=13 && /^\d+$/.test(flat(data[cursor].str)) && flat(data[cursor].str)===String(i+2) && data[cursor].transform[5]<data[begin].transform[5]-3))cursor++;
+  while(cursor<data.length && !(Math.abs(data[cursor].transform[4]-left)<=13 && /^\d+$/.test(flat(data[cursor].str)) && flat(data[cursor].str)===String(ordinal+1) && data[cursor].transform[5]<data[begin].transform[5]-3))cursor++;
   const source=data.slice(begin,cursor);
   const expected=seven?r:[r[0],r[1],r[3],r[4]];
   if(four&&flat(r[1])!==flat(r[2]))return null;
-  let actual=[];
+  let actual=[],quantityConversion=null;
   if(seven){
    const cells=Array.from({length:6},()=>[]);
    for(const token of source.slice(1)){
@@ -54,7 +75,12 @@ export function compareSchedule(tokens,records) {
     cells[col].push(token);
    }
    actual=[r[0],...cells.map(joinCell)];
-   if(actual.some(v=>!v)||[3,4,5,6].some(j=>flat(actual[j])!==flat(r[j])))return null;
+   if(actual.some(v=>!v)||[5,6].some(j=>flat(actual[j])!==flat(r[j])))return null;
+   if([3,4].some(j=>flat(actual[j])!==flat(r[j]))){
+    if(flat(actual[1])!==flat(r[1]))return null;
+    quantityConversion=printedQuantityConversion(actual[3],actual[4],r[3],r[4]);
+    if(!quantityConversion)return null;
+   }
   }else{
    let take=0;
    for(const cell of expected){
@@ -67,9 +93,28 @@ export function compareSchedule(tokens,records) {
    if(take!==source.length)return null;
   }
   const wording=actual[seven?2:1];
-  const question=seven&&(flat(actual[1])!==flat(r[1]) || flat(wording)!==flat(r[2]))?
-   'The buyer PDF and BOQ use different wording for this item. Please confirm which specification applies.':null;
-  entries.push({n:String(i+1),name:r[1],quantity:Number(flat(r[3]).replaceAll(',','')),unit:r[4],specification:wording,nomenclature:actual[1],consignee:r[5],delivery_days:r[6],question,page:1});
+  const questions=[];
+  if(seven&&(flat(actual[1])!==flat(r[1]) || flat(wording)!==flat(r[2])))
+   questions.push('The buyer PDF and BOQ use different wording for this item. Please confirm which specification applies.');
+  if(quantityConversion){
+   const q=quantityConversion;
+   questions.push(`The buyer PDF lists ${q.buyer_quantity} ${q.buyer_unit} and the official BOQ lists ${q.csv_quantity} ${q.csv_unit}. The totals align. Please confirm the required pack and order unit.`);
+  }
+  entries.push({n:String(ordinal),name:r[1],quantity:Number(flat(r[3]).replaceAll(',','')),unit:r[4],specification:wording,nomenclature:actual[1],consignee:r[5],delivery_days:r[6],question:questions.join(' ')||null,page,
+   ...(quantityConversion?{quantity_conversion:quantityConversion}:{})});
  }
- return cursor===data.length?entries:null;
+ return cursor===data.length&&entries.length?entries:null;
+}
+
+
+export function compareSchedulePages(pages,records) {
+ if(!Array.isArray(pages)||!pages.length||pages.length>24||!Array.isArray(records)||records.length<2||records.length>501)return null;
+ const rows=[];const header=records[0];const data=records.slice(1);
+ for(const [index,tokens] of pages.entries()){
+  if(!Array.isArray(tokens) || rows.length>=data.length)return null;
+  const result=compareSchedule(tokens,[header,...data.slice(rows.length)],{firstOrdinal:rows.length+1,page:index+1,allowPrefix:true});
+  if(!result)return null;
+  rows.push(...result);
+ }
+ return rows.length===data.length?rows:null;
 }
