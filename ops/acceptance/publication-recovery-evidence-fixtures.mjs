@@ -32,21 +32,25 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
       ELSE fixture_clock.at
     END AS available_at,
     fixture_clock.at AS updated_at,
-    '{"kind":"publication"}'::jsonb AS payload, '{"publication":{"page":3}}'::jsonb AS cursor,
+    '{"kind":"publication"}'::jsonb AS payload,
+    jsonb_build_object('publication',jsonb_build_object('page',CASE WHEN pages=0 THEN 1 ELSE 3 END)) AS cursor,
     jsonb_strip_nulls(
       '{"publication_order_verified":true,"publication_coverage_status":"COMPLETE_ORDERED_WINDOW","publication_completed_at":"2026-12-05T08:00:00.000Z","coverage_errors":0}'::jsonb
       || jsonb_build_object('publication_pages', pages) || patch
     ) AS stats
   FROM cases CROSS JOIN fixture_clock
 ), fixture_failures AS (
-  SELECT NULL::int AS job_id, NULL::timestamptz AS recorded_at,
-    NULL::timestamptz AS retry_at, NULL::text AS error WHERE false
+  SELECT 10 AS job_id, fixture_clock.at - interval '2 minutes' AS recorded_at,
+    fixture_clock.at + interval '30 minutes' AS retry_at, 'NETWORK_ERROR:fixture'::text AS error
+  FROM fixture_clock
 ), actual AS (
 ${report}
 ), checks AS (
   SELECT (a.verified_ordered_window IS NOT DISTINCT FROM c.expected AND
     a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
       WHEN c.pages > 0 THEN 'PROVISIONAL_PARTIAL_PROGRESS' ELSE 'SOURCE_GAP_NO_COMPLETED_PAGE' END) AND
+    a.next_page IS NOT DISTINCT FROM (CASE WHEN c.pages=0 THEN 1 ELSE 3 END) AND
+    a.source_gap_reason IS NOT DISTINCT FROM (CASE WHEN c.id=10 THEN 'OFFICIAL_SOURCE_NETWORK_ERROR' END) AND
     a.retry_status IS NOT DISTINCT FROM (CASE
       WHEN c.expected THEN 'COMPLETE_NO_RETRY'
       WHEN c.state <> 'queued' THEN 'NOT_QUEUED'

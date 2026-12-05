@@ -1,4 +1,13 @@
-# Current state — 6 December 2026, 00:05 IST
+# Current state — 6 December 2026, 05:10 IST
+
+## Fresh daily retry reaches the worker but not GeM page one
+
+- The 6 December daily publication job had six attempts and a six-failure streak by about 04:36 IST. It remained on page 1 with zero completed pages, zero scanned rows and no ordered-window proof. Its latest recorded gap was `OFFICIAL_SOURCE_NETWORK_ERROR`, with backoff to about 05:08 IST. This confirms that the existing queue and bounded first-page retry are active; it does not establish any 6 December GeM coverage.
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) now reproduces that exact evidence shape in its read-only PostgreSQL fixture: page-one cursor, zero completed pages, a classified network-source failure and active backoff. The fixture also asserts that raw source errors remain excluded while the operator-facing reason is `OFFICIAL_SOURCE_NETWORK_ERROR`. All 12 fixture cases pass.
+- Fresh BOQ candidate **GEM/2026/B/8353993** now has one hash-pinned bid PDF, BOQ and specification document, 11 current hash-pinned rows, and a verified expected count of 11. The combined, extracted and reviewed pack sources each still return **zero certified rows**. Document availability and row extraction therefore remain provisional and do not make the BOQ or pack complete.
+- All 170 repository tests, the build, `git diff --check`, and the updated 12/12 read-only PostgreSQL fixture passed. No production function, scheduler, database row, deployment, credential, request volume or saved cursor changed. GeM transport before the first completed listing page remains the founder-facing blocker.
+
+## Prior checkpoint — 6 December 2026, 00:05 IST
 
 ## Older publication windows rotated; ordered coverage is still blocked
 
