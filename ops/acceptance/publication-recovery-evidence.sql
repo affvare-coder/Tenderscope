@@ -65,6 +65,18 @@ SELECT
   f.recorded_at AS last_failure_at,
   f.retry_at,
   j.available_at,
+  CASE
+    WHEN j.verified_ordered_window THEN 'COMPLETE_NO_RETRY'
+    WHEN j.state <> 'queued' THEN 'NOT_QUEUED'
+    WHEN j.available_at > statement_timestamp() THEN 'BACKOFF_ACTIVE'
+    WHEN j.available_at <= statement_timestamp() - interval '4 hours' THEN 'ELIGIBLE_WAIT_OVER_4H'
+    ELSE 'ELIGIBLE_WAIT_UNDER_4H'
+  END AS retry_status,
+  CASE
+    WHEN j.state = 'queued' AND j.available_at <= statement_timestamp()
+      THEN greatest(0, extract(epoch FROM statement_timestamp() - j.available_at))::bigint
+    ELSE NULL
+  END AS eligible_wait_seconds,
   j.updated_at
 FROM classified_jobs j
 LEFT JOIN latest_failure f ON f.job_id = j.id

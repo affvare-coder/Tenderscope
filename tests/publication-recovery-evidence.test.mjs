@@ -15,6 +15,15 @@ test('publication evidence requires the explicit complete ordered-window receipt
   assert.doesNotMatch(sql, /completed_pages > 0[\s\S]{0,80}VERIFIED_COMPLETE_ORDERED_WINDOW/);
 });
 
+test('publication evidence separates retry liveness from source coverage', () => {
+  assert.match(sql, /WHEN j\.verified_ordered_window THEN 'COMPLETE_NO_RETRY'/);
+  assert.match(sql, /WHEN j\.available_at > statement_timestamp\(\) THEN 'BACKOFF_ACTIVE'/);
+  assert.match(sql, /j\.available_at <= statement_timestamp\(\) - interval '4 hours'[\s\S]*'ELIGIBLE_WAIT_OVER_4H'/);
+  assert.match(sql, /ELIGIBLE_WAIT_UNDER_4H/);
+  assert.match(sql, /AS eligible_wait_seconds/);
+  assert.doesNotMatch(sql, /eligible_wait_seconds[\s\S]{0,120}(?:VERIFIED_COMPLETE_ORDERED_WINDOW|PROVISIONAL_PARTIAL_PROGRESS)/);
+});
+
 test('publication evidence is read-only and excludes reusable source state', () => {
   const finalProjection = sql.slice(sql.lastIndexOf('\nSELECT\n'));
   assert.match(sql, /^\s*--[\s\S]*WITH publication_jobs AS/i);
