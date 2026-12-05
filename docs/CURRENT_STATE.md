@@ -1,4 +1,13 @@
-# Current state — 5 December 2026, 08:28 IST
+# Current state — 5 December 2026, 14:05 IST
+
+## First-page recovery observed and bounded evidence query added
+
+- The first eligible reserved retry after the 08:27 IST dispatcher release ran at 09:12 IST. Request `43212` advanced `publication-head:2026-12-05` from page 1 to page 3, preserving two completed pages and 20 scanned rows before `listing_headers` failed on page 3 after 10.96 seconds. Later attempts at 11:20 and 12:36 IST retained page 3. This verifies the bounded page-one recovery path and durable partial checkpoint; it does **not** verify the 5 December publication window.
+- The 1 to 5 December windows remain incomplete at pages 2, 9, 8, 15 and 3 respectively. Only a succeeded job carrying `COMPLETE_ORDERED_WINDOW` and `publication_order_verified=true` counts as verified ordered coverage. Queue activity, an ordered partial cursor, scanned rows and successful document work remain provisional and separate from official-source coverage.
+- `ops/acceptance/publication-recovery-evidence.sql` adds a read-only, redacted recovery report. It exposes bounded page counts, next page, retry timing and a classified source-gap reason; it never returns full payloads, cursors or GeM session state. Two repository tests protect the strict coverage receipt, provisional labels, read-only behavior and redaction boundary. No production function, schedule, database row or deployment changed.
+- Project A worker v41 remains active at digest `50306e8317895a304479dde657ac9d478dec735cdffcb9449ccd9ec67b14d522`. Official GeM transport is still degraded across publication and document requests. Continue the existing queue and observe completion; do not add a scheduler or increase request volume.
+
+## Prior checkpoint — 5 December 2026, 08:28 IST
 
 ## First-page GeM retry live
 
