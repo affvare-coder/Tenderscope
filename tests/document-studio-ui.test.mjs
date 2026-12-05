@@ -97,6 +97,24 @@ test('missing product rows never imply complete source extraction',async()=>{
  assert.doesNotMatch(ui.dialog.innerHTML,/fully analyzed|complete extraction|0 verified product rows/i);
 });
 
+test('Studio renders the shared BOQ assessment and requires ATC evidence for sign-off',async()=>{
+ const ui=harness();
+ ui.dialog.scrollTop=200;
+ const boqCompleteness={label:'11 items extracted · Official count 11 · 0 verified',ready:false};
+ await ui.open(ui.options({boqCompleteness,tab:'ask-ai',scrollToStudio:true}));
+ assert.equal(ui.dialog.scrollTop,0);
+ assert.equal(ui.tab('overview').attributes['aria-pressed'],'true');
+ assert.match(ui.dialog.innerHTML,/BOQ completeness: 11 items extracted · Official count 11 · 0 verified/);
+ assert.match(ui.dialog.innerHTML,/Final sign-off blocked/);
+ completeProfile(ui);
+ await ui.click('studioDocx');
+ assert.match(ui.calls.at(-1).data.review.blockers.join(' '),/ATC and applicable amendments/);
+ ui.node('studioATCVerified').checked=true;
+ ui.node('studio_atcSource').value='Official ATC, page 1';
+ await ui.click('studioDocx');
+ assert.equal(ui.calls.at(-1).data.review.blockers.length,0);
+});
+
 test('an incomplete BOQ requires fresh acknowledgment for each opened draft',async()=>{
  const ui=harness();
  await ui.open(ui.options());
