@@ -6,6 +6,9 @@
 - Hosted migration `20261205025707` applied at 08:27 IST. The live dispatcher matches tested digest `1b5ab6b3c8d88261733ddc40706b4390` and still grants execution only to the service role. Production held **468,339,859 database bytes**, leaving **16,660,141 bytes** before the ingestion guard. Six saved bids remain.
 - Request `43200` at 08:25 IST was a normal claim before the migration. It retried the 01:00 IST scan after nearly three hours of eligibility and hit a GeM network error. It preserved page one, zero completed pages, and the existing backoff. The next eligibility is 08:57 IST. Observe the first reserved claim after that time and confirm whether it completes a page. Retain the 1 to 4 December cursors, diagnose transport independently, and do not infer official coverage from worker activity.
 
+- Request `43201` at 08:28 IST returned `source_review` from the scheduled worker after deployment. The last publication attempt (`43200`) failed at `session_headers` after 2.38 seconds on page one. Among 41 failures from requests `43074` through `43200`, six carried publication diagnostics: five `session_headers` and one `listing_headers`. GeM returned no completed publication window in the overnight sample.
+- At about 08:29 IST the public feed reported 932 open bids, including 22 published within 24 hours. The Complete BOQ view returned zero, giving **0/22** for the site-visible fresh cohort. Its denominator does not establish how many qualifying bids GeM published during the source gap.
+
 ## Prior checkpoint — 5 December 2026, 08:21 IST
 
 ## Accurate linked-schedule citations
