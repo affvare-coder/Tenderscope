@@ -13,7 +13,8 @@ DECLARE
   updated constant text[] := ARRAY[
     'reconciliation_claims int; daily_page_one_retry_id uuid;',
     $after$ -- Preserve daily publication, hourly reconciliation and expiry reservations.
- if (qs#>>'{cadence,daily_page_one_retry_hour}') is distinct from cadence_hour then
+ if streak>=source_limit and documents_in_burst=0
+    and (qs#>>'{cadence,daily_page_one_retry_hour}') is distinct from cadence_hour then
    select x.id into daily_page_one_retry_id from public.sync_jobs x
    where x.state='queued' and x.available_at<=now()
      and x.payload->>'kind'='publication' and x.payload->>'coverage_mode'='daily_head'

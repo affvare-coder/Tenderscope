@@ -159,12 +159,14 @@ CROSS JOIN (VALUES
     '{"publication":{"page":2}}','{"publication_pages":1}',3,interval '6 hours',interval '-2 hours'),
   ('retry-head','{"kind":"light_head"}','{}','{}',0,interval '1 hour',interval '0'),
   ('retry-reconciliation','{"kind":"reconciliation_tick"}','{}','{}',0,interval '1 hour',interval '0'),
+  ('retry-recovery','{"kind":"publication_recovery"}','{"publication":{"page":28,"ordered":false}}',
+    '{}',2,interval '31 hours',interval '0'),
   ('retry-expiry','{"kind":"expiry_check"}','{}','{}',0,interval '1 hour',interval '0'),
   ('retry-document',jsonb_build_object('kind','document','url','https://bidplus.gem.gov.in/showbidDocument/2',
     'row',jsonb_build_object('bid_number','GEM/2026/B/100002','published_at',now()-interval '1 hour',
       'closes_at',now()+interval '8 days')),'{}','{}',0,interval '1 hour',interval '0')
 ) AS j(name,payload,cursor,stats,attempts,age,wait);
-UPDATE pg_temp.sync_state SET state='{"discovery_streak":3}' WHERE key='queue_dispatch';
+UPDATE pg_temp.sync_state SET state='{"discovery_streak":0}' WHERE key='queue_dispatch';
 
 DO $retry$
 DECLARE
@@ -173,12 +175,9 @@ DECLARE
   hour_key text := to_char(now() at time zone 'UTC','YYYY-MM-DD"T"HH24');
 BEGIN
   FOR expected IN SELECT * FROM (VALUES
-    ('retry-head',3),('retry-reconciliation',3),('retry-expiry',3),('retry-today',4),('retry-document',4)
-  ) AS turns(name,streak)
+    ('retry-head'),('retry-reconciliation'),('retry-recovery'),('retry-expiry'),('retry-today'),('retry-document')
+  ) AS turns(name)
   LOOP
-    UPDATE pg_temp.sync_state
-    SET state=jsonb_set(state,'{discovery_streak}',to_jsonb(expected.streak))
-    WHERE key='queue_dispatch';
     selected:=pg_temp.claim_sync_job('fixture-first-page-retry',30);
     IF selected->>'dedupe_key' IS DISTINCT FROM expected.name THEN
       RAISE EXCEPTION 'First-page retry expected %, claimed %',expected.name,selected->>'dedupe_key';
@@ -211,6 +210,13 @@ BEGIN
   END IF;
   UPDATE pg_temp.sync_jobs SET state='succeeded' WHERE id=(selected->>'id')::uuid;
   UPDATE pg_temp.sync_jobs SET available_at=now() WHERE dedupe_key='retry-today';
+  UPDATE pg_temp.sync_jobs SET state='queued' WHERE dedupe_key='retry-document';
+  selected:=pg_temp.claim_sync_job('fixture-active-document-burst',30);
+  IF selected->>'dedupe_key' IS DISTINCT FROM 'retry-document' THEN
+    RAISE EXCEPTION 'First-page retry interrupted the started document burst';
+  END IF;
+  UPDATE pg_temp.sync_jobs SET state='succeeded' WHERE id=(selected->>'id')::uuid;
+  UPDATE pg_temp.sync_state SET state=jsonb_set(state,'{document_streak}','0') WHERE key='queue_dispatch';
   selected:=pg_temp.claim_sync_job('fixture-first-page-next-hour',30);
   IF selected->>'dedupe_key' IS DISTINCT FROM 'retry-today' THEN
     RAISE EXCEPTION 'First-page retry reservation did not reopen after the hour';
