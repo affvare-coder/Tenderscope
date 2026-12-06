@@ -5,6 +5,7 @@ with eligible as (
  select t.id,t.bid_number,t.deadline,t.published_at,t.first_seen_at,d.id doc_id,c.attempts,d.official_url=t.source_url parent,
  not exists(select 1 from public.tender_documents x where x.tender_id=t.id and x.official_url<>t.source_url and x.availability is distinct from 'removed') only_parent,
  c.tender_id is null untouched,
+ d.content_hash is null missing_hash,
  t.first_seen_at>=date_trunc('day',now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata' today
  from public.tenders t join public.tender_documents d on d.tender_id=t.id
  left join tenderscope_private.bid_source_checks c on c.tender_id=t.id and c.url=d.official_url
@@ -17,5 +18,5 @@ with eligible as (
 ), ranked as (
  select *,case when parent and published_at>=now()-interval '24 hours' then 0 when published_at>=now()-interval '24 hours' or deadline<=now()+interval '72 hours' then 1 else 2 end tier from eligible
 ), current as (select bid_number,today,deadline from ranked order by tier,case when parent and only_parent then 0 else 1 end,attempts nulls first,published_at desc,id,doc_id limit 1),
- proposed as (select bid_number,today,deadline from ranked order by case when today and parent and untouched then 0 else 1 end,case when today and parent and untouched then deadline end,tier,case when parent and only_parent then 0 else 1 end,attempts nulls first,published_at desc,id,doc_id limit 1)
-select (select count(*) from eligible where today and parent and untouched) today_untouched_parent,(select to_jsonb(current) from current) current_pick,(select to_jsonb(proposed) from proposed) proposed_pick;
+ proposed as (select bid_number,today,deadline from ranked order by case when today and parent and untouched and missing_hash then 0 else 1 end,case when today and parent and untouched and missing_hash then deadline end,tier,case when parent and only_parent then 0 else 1 end,attempts nulls first,published_at desc,id,doc_id limit 1)
+select (select count(*) from eligible where today and parent and untouched and missing_hash) today_untouched_parent,(select to_jsonb(current) from current) current_pick,(select to_jsonb(proposed) from proposed) proposed_pick;

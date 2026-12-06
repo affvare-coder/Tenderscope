@@ -7,11 +7,11 @@ DECLARE
  v_backout boolean := false;
  v_key regprocedure := 'public.claim_bid_source_review()'::regprocedure;
  v_before text := '55171dca89fb5648fd45d82f0a4d56bb';
- v_after text := '089430d019d4a4c871eaa9b86ed264c4';
+ v_after text := '73def9ea43315047b875618ed84ba453';
  v_original text := $rank$ order by case when lane=1$rank$;
- v_changed text := $rank$ order by case when lane=3 and d.official_url=t.source_url and c.tender_id is null
+ v_changed text := $rank$ order by case when lane=3 and d.official_url=t.source_url and c.tender_id is null and d.content_hash is null
     and t.first_seen_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata') then 0 else 1 end,
-  case when lane=3 and d.official_url=t.source_url and c.tender_id is null
+  case when lane=3 and d.official_url=t.source_url and c.tender_id is null and d.content_hash is null
     and t.first_seen_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata') then t.deadline end,
   case when lane=1$rank$;
  v_body text;
