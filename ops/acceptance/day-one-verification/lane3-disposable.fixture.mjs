@@ -1,0 +1,36 @@
+// Requires @electric-sql/pglite. Synthetic rows only; never runs against production.
+import {PGlite} from '@electric-sql/pglite';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const db=new PGlite();
+const sql={"schema":"create role service_role;\ncreate role anon;\ncreate schema tenderscope_private;\ncreate table public.sync_state(key text primary key,state jsonb);\ncreate table public.tenders(id uuid primary key,bid_number text, deadline timestamptz,source_url text,status text,reviewed_at timestamptz,published_at timestamptz,ingestion_status text,lifecycle_state text,first_seen_at timestamptz);\ncreate table public.tender_documents(id uuid primary key,tender_id uuid,official_url text,availability text,content_hash text);\ncreate table tenderscope_private.bid_source_checks(tender_id uuid,url text,token uuid,started_at timestamptz,retry_at timestamptz,attempts int default 1,sha text,primary key(tender_id,url));\ninsert into public.sync_state values('daily_worker_budget','{\"calls\":12}');\n","ddl":"CREATE OR REPLACE FUNCTION public.claim_bid_source_review()\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare job record; tok uuid:=gen_random_uuid(); n int; lane int;\nbegin\n if pg_database_size(current_database())>=485000000 then return null;end if;\n select (state->>'calls')::int into n from public.sync_state where key='daily_worker_budget';\n if n is null or n%4<>0 then return null;end if;\n lane:=(n/4)%4;\n select t.id,t.bid_number,t.deadline,d.official_url url,case when d.official_url=t.source_url then 'bid' else 'boq' end kind into job\n from public.tenders t join public.tender_documents d on d.tender_id=t.id\n left join tenderscope_private.bid_source_checks c on c.tender_id=t.id and c.url=d.official_url\n where t.status='published' and t.reviewed_at is not null and t.published_at<=now() and t.deadline>now()\n and coalesce(t.ingestion_status,'')<>'excluded' and t.lifecycle_state not in ('CLOSED_PENDING_VERIFICATION','OPENED','EXPIRED','CANCELLED','EXCLUDED')\n and d.availability is distinct from 'removed' and ((d.official_url=t.source_url and t.source_url~'^https://bidplus\\.gem\\.gov\\.in/showbidDocument/[0-9]+$')\n or (d.official_url~*'^https://mkp\\.gem\\.gov\\.in/[^?#]+/BoqLineItemsDocument/[^?#]+\\.csv$' and d.availability='available'))\n and (c.tender_id is null or c.retry_at<=now() or (c.token is null and c.sha is not null and d.content_hash is not null and c.sha<>d.content_hash))\n order by case when lane=1 and d.official_url<>t.source_url and t.deadline<=now()+interval '72 hours' then 0\n when lane=2 and d.official_url=t.source_url and t.deadline<=now()+interval '72 hours' then 0\n when lane in(0,3) and d.official_url=t.source_url and t.published_at>=now()-interval '24 hours' then 0\n when t.published_at>=now()-interval '24 hours' or t.deadline<=now()+interval '72 hours' then 1 else 2 end,\n case when lane=3 and d.official_url=t.source_url and not exists(select from public.tender_documents x where x.tender_id=t.id and x.official_url<>t.source_url and x.availability is distinct from 'removed') then 0 else 1 end,\n c.attempts nulls first,case when lane in(1,2) then t.deadline end, t.published_at desc,t.id,d.id limit 1 for update of t skip locked;\n if not found then return null;end if;\n insert into tenderscope_private.bid_source_checks(tender_id,url,token,started_at,retry_at) values(job.id,job.url,tok,now(),now()+interval '10 minutes')\n on conflict(tender_id,url) do update set token=excluded.token,started_at=excluded.started_at,retry_at=excluded.retry_at,attempts=bid_source_checks.attempts+1;\n return jsonb_build_object('id',job.id,'bid',job.bid_number,'url',job.url,'kind',job.kind,'deadline',job.deadline,'token',tok);\nend $function$\n","patch":readFileSync(new URL('./lane3-forward-backout.review.sql',import.meta.url),'utf8'),"seeds":"with base(i,bid,horizon,new_today,hashed) as (values\n (1,'older',26,false,false),\n (2,'hashed_today',40,true,true),\n (3,'fresh_first',48,true,false),\n (4,'fresh_second',54,true,false)\n), rows as (\ninsert into public.tenders\nselect md5('bid'||i)::uuid,bid,now()+horizon*interval '1h','https://bidplus.gem.gov.in/showbidDocument/'||i,\n 'published',now()-interval '2h',now()-(case when i=1 then 1 else 2 end)*interval '1h',null,'OPEN',\n (date_trunc('day',now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata') + case when new_today then interval '0 seconds' else interval '-1 second' end\nfrom base returning id,bid_number,source_url\n)\ninsert into public.tender_documents\nselect md5('doc'||b.i)::uuid,r.id,r.source_url,'available',case when b.hashed then repeat('a',64) end\nfrom rows r join base b on b.bid=r.bid_number;\n"};
+const exec=async s=>db.exec(s);
+const query=async(s,p=[])=> (await db.query(s,p)).rows[0];
+await exec(sql.schema); await exec(sql.ddl);
+await exec('revoke all on function public.claim_bid_source_review() from public; grant execute on function public.claim_bid_source_review() to service_role;');
+await exec(sql.seeds);
+const sig=()=>query(`select md5(prosrc) digest,proacl::text acl,proconfig config,prosecdef definer,
+has_function_privilege('service_role',oid,'execute') service_can,has_function_privilege('anon',oid,'execute') anon_can from pg_proc where oid='public.claim_bid_source_review()'::regprocedure`);
+const before=await sig();
+const claim=async calls=>{await db.query("update public.sync_state set state=jsonb_build_object('calls',$1::int)",[calls]);return (await query('select public.claim_bid_source_review() j')).j?.bid??null;};
+const reset=()=>exec('truncate table tenderscope_private.bid_source_checks;');
+const tryLane=async n=>{await reset();return claim(n);};
+const normal=[]; for(const n of [0,4,8]) normal.push(await tryLane(n));
+assert.equal(await tryLane(12),'older');
+await exec(sql.patch);
+const after=await sig();
+assert.deepEqual(after,{...before,digest:'73def9ea43315047b875618ed84ba453'});
+assert.equal(after.service_can,true); assert.equal(after.anon_can,false);
+assert.equal(await tryLane(12),'fresh_first');
+assert.equal(await claim(12),'fresh_second');
+assert.equal(await claim(13),null);
+const checked=await query('select count(*)::int n from tenderscope_private.bid_source_checks');
+assert.equal(checked.n,2);
+for(let i=0;i<3;i++) assert.equal(await tryLane(i*4),normal[i]);
+await assert.rejects(exec(sql.patch), /Unexpected source-review definition or grants/);
+assert.deepEqual(await sig(),after);
+await exec(sql.patch.replace('v_backout boolean := false','v_backout boolean := true'));
+assert.deepEqual(await sig(),before);
+assert.equal(await tryLane(12),'older');
+console.log(JSON.stringify({before:before.digest,after:after.digest,lanes_unchanged:normal.length,patch_and_backout:true,drift_rejected:true,cooldown_and_budget:true,anon_denied:true}));
+await db.close();

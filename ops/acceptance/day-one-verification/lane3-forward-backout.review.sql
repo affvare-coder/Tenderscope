@@ -25,7 +25,7 @@ BEGIN
  INTO STRICT v_body,v_ddl,v_owner,v_acl,v_config,v_security FROM pg_proc p WHERE p.oid=v_key;
  IF NOT v_security OR v_config IS DISTINCT FROM ARRAY['search_path=""'] OR
     v_acl::text IS DISTINCT FROM '{postgres=X/postgres,service_role=X/postgres}' OR
-    md5(v_body) <> CASE WHEN v_backout THEN v_after ELSE v_before END THEN
+    md5(v_body) <> (CASE WHEN v_backout THEN v_after ELSE v_before END) THEN
    RAISE EXCEPTION 'Unexpected source-review definition or grants';
  END IF;
  IF v_backout THEN
@@ -34,7 +34,7 @@ BEGIN
    EXECUTE replace(v_ddl,v_original,v_changed);
  END IF;
  IF NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid=v_key
-   AND md5(p.prosrc)=CASE WHEN v_backout THEN v_before ELSE v_after END
+   AND md5(p.prosrc)=(CASE WHEN v_backout THEN v_before ELSE v_after END)
    AND p.prosecdef=v_security AND p.proconfig IS NOT DISTINCT FROM v_config
    AND p.proacl IS NOT DISTINCT FROM v_acl AND p.proowner=v_owner) THEN
    RAISE EXCEPTION 'Patch verification failed; rolling back';
