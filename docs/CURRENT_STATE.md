@@ -1,4 +1,13 @@
-# Current state — 6 December 2026, 05:10 IST
+# Current state — 6 December 2026, 14:57 IST
+
+## Retained diagnostics locate the observed GeM failures at session headers
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds `ops/acceptance/publication-transport-evidence.sql`. Run this read-only report alongside the publication queue report. It groups the last six hours of retained responses that match the publication worker diagnostic format, using known phase names and aggregate counts. Retention and omitted diagnostics limit this sample. A phase count has no bearing on ordered-window verification.
+- Project A returned seven matching diagnostics, all at `session_headers`, with four reporting page one. The first and last matching responses were at 10:16 and 14:08 IST. The report found no listing-stage diagnostic in this sample.
+- At 14:57 IST the 6 December daily job had 13 attempts, page 1 pending, and zero scanned rows. It was in backoff until 15:08 IST. The 1–5 December jobs retained their partial pages, and all six jobs lacked an ordered completion receipt. Official coverage and the number of missed bids remain unknown.
+- The PostgreSQL fixture passed across 12 synthetic input responses, including direct and queue-slice diagnostics, malformed JSON, nonmatching statuses and time boundaries. All 170 repository tests and the build passed. The separate BOQ readiness report for GEM/2026/B/8353993 still records 11 extracted rows and zero certified rows, with the pack provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 6 December 2026, 05:10 IST
 
 ## Fresh daily retry reaches the worker but not GeM page one
 
