@@ -501,6 +501,22 @@ function bidPdfProductPreview(documents, reviews, sourceUrl) {
  return '<p class="section-note"><strong>'+count+' product '+(count===1?'entry':'entries')
   +' in the bid PDF</strong> · 0 current BOQ rows available. '+entries.map(page=>page.link).join(' · ')+'</p>';
 }
+// One source-pinned pilot. A replacement CSV must receive its own review.
+function csvClarification8346659(item,bid) {
+ if (String(bid?.bid_number||'').toUpperCase()!=='GEM/2026/B/8346659' ||
+     item.source_hash!=='43a06738501126fcd4d689126d6f32f494f309c857a93cd2c6eb9d9940e2ea69') return '';
+ const n=String(item.item_number);
+ const name=String(item.name||'').trim();
+ const unit=String(item.unit||'').trim().toLowerCase();
+ if ((n==='11'&&name==='BD Vacutainer 6ml' || n==='12'&&name==='BD Eclipse Blood collection Needles')&&unit==='tab')
+  return 'Official CSV lists unit “tab”. Please confirm the unit of supply and pack size.';
+ if(n==='17'&&name==='Nylon')return 'Official CSV lists “Nylon”. Please confirm the type and size.';
+ return '';
+}
+function csvClarificationBadge(item,bid) {
+ const question=csvClarification8346659(item,bid);
+ return question?'<small><b>Buyer clarification needed</b> '+esc(question)+'</small>':'';
+}
 function productsPanel(items,documents=[],bid=null,reviews=[],completeness=null) {
  const pendingSignOff='Final compliance sign-off is blocked until full BOQ verification.';
  const note=completeness
@@ -521,7 +537,7 @@ function productsPanel(items,documents=[],bid=null,reviews=[],completeness=null)
   ? `<p class="section-note" role="status"><strong>Official CSV rows matched · ${current.length}/${current.length}</strong>. Item names, quantities, units and CSV wording match the recorded GeM schedule. Check the buyer specifications and ATC before final sign-off.</p>`
   : `<p class="section-note">${current.length} items extracted from current official documents. ${completeness?.ready?'All rows reconciled with the official source.':'Full BOQ and attachment completeness still need checking. Blank fields await source verification.'}</p>`;
  current.sort((a,b)=>String(a.item_number||'').localeCompare(String(b.item_number||''),'en',{numeric:true}));
- return note+rowStatus+`${attachmentNote}<div class="products-table-wrap"><table class="products-table"><thead><tr><th>Item / PVMS / NIV</th><th>Qty / unit</th><th>Pack</th><th>Official CSV / BOQ wording</th><th>View Specification PDF</th></tr></thead><tbody>${current.map(item=>`<tr><td><strong>${esc(item.item_number)}. ${esc(item.name)}</strong>${item.pvms||item.niv?`<small>${item.pvms?'PVMS: '+esc(item.pvms):''}${item.pvms&&item.niv?' · ':''}${item.niv?'NIV: '+esc(item.niv):''}</small>`:''}</td><td>${esc(item.quantity??'Not specified')}<small>${esc(item.unit||'Not specified')}</small></td><td>${esc(item.pack||'Unverified')}</td><td class="buyer-specification">${esc(item.boq_specification||'Open original source row')}${sourceLink(item.source_url,'Official row source ↗','timeline-source')}</td><td class="buyer-specification">${attachmentSpecCell(item,documents)}</td></tr>`).join('')}</tbody></table></div>`;
+ return note+rowStatus+`${attachmentNote}<div class="products-table-wrap"><table class="products-table"><thead><tr><th>Item / PVMS / NIV</th><th>Qty / unit</th><th>Pack</th><th>Official CSV / BOQ wording</th><th>View Specification PDF</th></tr></thead><tbody>${current.map(item=>`<tr><td><strong>${esc(item.item_number)}. ${esc(item.name)}</strong>${item.pvms||item.niv?`<small>${item.pvms?'PVMS: '+esc(item.pvms):''}${item.pvms&&item.niv?' · ':''}${item.niv?'NIV: '+esc(item.niv):''}</small>`:''}</td><td>${esc(item.quantity??'Not specified')}<small>${esc(item.unit||'Not specified')}</small></td><td>${esc(item.pack||'Unverified')}</td><td class="buyer-specification">${esc(item.boq_specification||'Open original source row')}${sourceLink(item.source_url,'Official row source ↗','timeline-source')}${csvClarificationBadge(item,bid)}</td><td class="buyer-specification">${attachmentSpecCell(item,documents)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 const reviewLabels = {
   item:'Buyer item and quantity', consignee:'Consignee', bidder:'Bidder turnover', oem:'OEM turnover',
