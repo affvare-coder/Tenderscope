@@ -2,10 +2,10 @@
 
 ## Fresh BOQ readiness is reported without promoting provisional evidence
 
-- Branch `test/fresh-boq-readiness-evidence-20261206` adds a read-only, redacted BOQ readiness report for an explicitly supplied canonical GeM bid number. It compares combined, reviewed and extracted pack-source counts without returning item text, specifications, URLs, hashes or document bodies. Matching row counts can never produce `Complete`; even a reported full certification remains subject to the existing final gates.
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) on `test/fresh-boq-readiness-evidence-20261206` adds a read-only, redacted BOQ readiness report for an explicitly supplied canonical GeM bid number. It compares combined, reviewed and extracted pack-source counts without returning item text, specifications, URLs, hashes or document bodies. Matching row counts can never produce `Complete`; even a reported full certification remains subject to the existing final gates.
 - Live Project A evidence for **GEM/2026/B/8353993** returns 11 rows, three source documents, a hash-pinned verified expected count of 11 and **zero certified rows** from each source view. The report therefore returns `PROVISIONAL_NO_CERTIFIED_ROWS` for all three. The BOQ and pack remain provisional despite successful extraction and document availability.
 - The 6 December publication window reached nine failed attempts by 08:20 IST and still had zero completed pages and zero scanned rows. Its latest recorded reason remained `OFFICIAL_SOURCE_NETWORK_ERROR`. The existing queue and retry path are active; ordered GeM coverage remains unverified.
-- No production function, scheduler, database row, deployment, credential, request volume or stored evidence changed. The new report requires a canonical `GEM/YYYY/B/number` input and rejects arbitrary text before generating SQL.
+- All 171 repository tests, the build, `git diff --check` and the generated read-only live query passed. No production function, scheduler, database row, deployment, credential, request volume or stored evidence changed. The new report requires a canonical `GEM/YYYY/B/number` input and rejects arbitrary text before generating SQL.
 
 ## Prior checkpoint — 5 December 2026, 16:02 IST
 
