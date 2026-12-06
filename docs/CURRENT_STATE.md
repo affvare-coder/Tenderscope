@@ -1,4 +1,12 @@
-# Current state — 6 December 2026, 14:57 IST
+# Current state — 6 December 2026, 20:04 IST
+
+## Daily recovery report shows gaps in retained queue records
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) shows a row for each due date in the 15-day IST window. Dates without a retained daily publication job carry `DAILY_JOB_RECORD_MISSING` and null queue counters. The current date becomes due at 01:00 IST, which matches the active scheduler at 19:30 GMT. An existing current-day record appears even before the expected enqueue time. An absent row leaves enqueue history, official coverage and missed-bid counts unknown.
+- The live report found two verified ordered windows, eight with provisional progress and five without a daily job record. The missing dates were 22, 24, 25, 28 and 29 November. The 6 December job advanced to page 2 with 10 scanned rows and 16 attempts. All 1–6 December windows remain provisional with a latest recorded network error. The six-hour transport sample separately contained four session-header and two listing-header failures.
+- All 15 read-only PostgreSQL checks, 170 repository tests and the build passed. Live BOQ evidence for GEM/2026/B/8353993 remains 11 extracted rows and zero certified rows. The pack remains provisional. [BOQ readiness draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 6 December 2026, 14:57 IST
 
 ## Retained diagnostics locate the observed GeM failures at session headers
 

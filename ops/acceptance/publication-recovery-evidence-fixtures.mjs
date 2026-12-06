@@ -2,9 +2,10 @@
 // Pure SELECT. Any wrong or absent classification fails the query.
 import {readFileSync} from 'node:fs';
 const sql = readFileSync(new URL('./publication-recovery-evidence.sql', import.meta.url), 'utf8');
-const report = sql.trim().replace(/;$/, '').replaceAll('statement_timestamp()', '(SELECT at FROM fixture_clock)')
+const report = sql.trim().replace(/;$/, '')
   .replace('public.sync_jobs', 'fixture_jobs')
   .replace('public.sync_job_failures', 'fixture_failures');
+const reportAt = expression => report.replaceAll('statement_timestamp()', expression);
 process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
   VALUES
     (1, 'complete', 'succeeded', 2, '{}'::jsonb, true),
@@ -21,8 +22,10 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
     (12, 'just eligible no page', 'queued', 0, '{}', false)
 ), fixture_clock AS (
   SELECT timestamptz '2026-12-05 12:00:00+00' AS at
+), fixture_day AS (
+  SELECT (at AT TIME ZONE 'Asia/Kolkata')::date AS day FROM fixture_clock
 ), fixture_jobs AS (
-  SELECT id, 'publication-head:' || (current_date - id)::text AS dedupe_key,
+  SELECT id, 'publication-head:' || to_char(day - id, 'YYYY-MM-DD') AS dedupe_key,
     state, 1 AS attempts, 0 AS failure_streak,
     CASE id
       WHEN 9 THEN fixture_clock.at - interval '5 hours'
@@ -38,13 +41,17 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
       '{"publication_order_verified":true,"publication_coverage_status":"COMPLETE_ORDERED_WINDOW","publication_completed_at":"2026-12-05T08:00:00.000Z","coverage_errors":0}'::jsonb
       || jsonb_build_object('publication_pages', pages) || patch
     ) AS stats
-  FROM cases CROSS JOIN fixture_clock
+  FROM cases CROSS JOIN fixture_clock CROSS JOIN fixture_day
 ), fixture_failures AS (
   SELECT 10 AS job_id, fixture_clock.at - interval '2 minutes' AS recorded_at,
     fixture_clock.at + interval '30 minutes' AS retry_at, 'NETWORK_ERROR:fixture'::text AS error
   FROM fixture_clock
 ), actual AS (
-${report}
+${reportAt('(SELECT at FROM fixture_clock)')}
+), before_enqueue AS (
+${reportAt("(SELECT at - interval '16 hours 31 minutes' FROM fixture_clock)")}
+), at_enqueue AS (
+${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
 ), checks AS (
   SELECT (a.verified_ordered_window IS NOT DISTINCT FROM c.expected AND
     a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
@@ -63,7 +70,20 @@ ${report}
       WHEN c.state = 'queued' AND c.id = 12 THEN 0::bigint
       ELSE NULL::bigint END)
   ) AS passed
-  FROM cases c LEFT JOIN actual a ON a.publication_day = current_date - c.id
+  FROM cases c CROSS JOIN fixture_day LEFT JOIN actual a ON a.publication_day = day - c.id
+  UNION ALL
+  SELECT count(*) = 3 AND bool_and(evidence_scope = 'DAILY_JOB_RECORD_MISSING'
+    AND retry_status = 'NO_JOB_RECORD' AND NOT verified_ordered_window
+    AND queue_state IS NULL AND attempts IS NULL AND completed_pages IS NULL
+    AND records_scanned IS NULL AND source_gap_reason IS NULL)
+  FROM actual CROSS JOIN fixture_day WHERE publication_day IN (day, day - 13, day - 14)
+  UNION ALL
+  SELECT count(*) = 14 AND count(*) FILTER (WHERE publication_day = day) = 0
+  FROM before_enqueue CROSS JOIN fixture_day
+  UNION ALL
+  SELECT count(*) = 15 AND count(*) FILTER (
+    WHERE publication_day = day AND evidence_scope = 'DAILY_JOB_RECORD_MISSING') = 1
+  FROM at_enqueue CROSS JOIN fixture_day
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / (bool_and(passed)::int) AS all_passed FROM checks;

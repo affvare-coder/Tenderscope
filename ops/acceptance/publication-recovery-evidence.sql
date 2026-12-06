@@ -1,11 +1,17 @@
 -- Read-only publication recovery evidence. This deliberately reports only the
 -- bounded publication cursor fields needed to distinguish progress from full
 -- ordered-window coverage. It never returns payloads, sessions or full cursors.
-WITH publication_jobs AS (
+-- An absent due-day record is a gap in retained queue evidence.
+WITH report_clock AS (
+  SELECT statement_timestamp() AT TIME ZONE 'Asia/Kolkata' AS checked_ist
+), daily_windows AS (
+  SELECT checked_ist::date - days_ago AS publication_day,
+    days_ago > 0 OR checked_ist::time >= time '01:00' AS enqueue_due
+  FROM report_clock CROSS JOIN generate_series(0, 14) AS days(days_ago)
+), publication_jobs AS (
   SELECT
     j.id,
-    j.dedupe_key,
-    substring(j.dedupe_key FROM '^publication-head:([0-9]{4}-[0-9]{2}-[0-9]{2})$')::date AS publication_day,
+    d.publication_day,
     j.state,
     j.attempts,
     j.failure_streak,
@@ -18,9 +24,9 @@ WITH publication_jobs AS (
     j.stats ->> 'publication_coverage_status' AS coverage_status,
     j.stats ->> 'publication_completed_at' AS completed_at,
     j.stats -> 'coverage_errors' AS coverage_errors
-  FROM public.sync_jobs j
+  FROM daily_windows d
+  JOIN public.sync_jobs j ON j.dedupe_key = 'publication-head:' || to_char(d.publication_day, 'YYYY-MM-DD')
   WHERE j.payload ->> 'kind' = 'publication'
-    AND j.dedupe_key ~ '^publication-head:[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 ), classified_jobs AS (
   SELECT j.*, (
     j.state = 'succeeded'
@@ -47,7 +53,7 @@ WITH publication_jobs AS (
   ORDER BY f.job_id, f.recorded_at DESC
 )
 SELECT
-  j.publication_day,
+  d.publication_day,
   j.state AS queue_state,
   j.attempts,
   j.failure_streak,
@@ -55,9 +61,10 @@ SELECT
   j.next_page,
   j.records_scanned,
   j.order_preserved,
-  j.verified_ordered_window,
+  COALESCE(j.verified_ordered_window, false) AS verified_ordered_window,
   CASE
     WHEN j.verified_ordered_window THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
+    WHEN j.id IS NULL THEN 'DAILY_JOB_RECORD_MISSING'
     WHEN j.completed_pages > 0 THEN 'PROVISIONAL_PARTIAL_PROGRESS'
     ELSE 'SOURCE_GAP_NO_COMPLETED_PAGE'
   END AS evidence_scope,
@@ -67,6 +74,7 @@ SELECT
   j.available_at,
   CASE
     WHEN j.verified_ordered_window THEN 'COMPLETE_NO_RETRY'
+    WHEN j.id IS NULL THEN 'NO_JOB_RECORD'
     WHEN j.state <> 'queued' THEN 'NOT_QUEUED'
     WHEN j.available_at > statement_timestamp() THEN 'BACKOFF_ACTIVE'
     WHEN j.available_at <= statement_timestamp() - interval '4 hours' THEN 'ELIGIBLE_WAIT_OVER_4H'
@@ -78,7 +86,8 @@ SELECT
     ELSE NULL
   END AS eligible_wait_seconds,
   j.updated_at
-FROM classified_jobs j
+FROM daily_windows d
+LEFT JOIN classified_jobs j ON j.publication_day = d.publication_day
 LEFT JOIN latest_failure f ON f.job_id = j.id
-WHERE j.publication_day >= (current_date - 14)
-ORDER BY j.publication_day DESC;
+WHERE d.enqueue_due OR j.id IS NOT NULL
+ORDER BY d.publication_day DESC;
