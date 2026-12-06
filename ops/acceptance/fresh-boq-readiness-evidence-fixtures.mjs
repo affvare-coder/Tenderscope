@@ -1,0 +1,50 @@
+// Run with: node ops/acceptance/fresh-boq-readiness-evidence-fixtures.mjs | psql -X -v ON_ERROR_STOP=1
+// Pure SELECT over synthetic pack responses, using the same projection as the live report.
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+
+const reportScript = fileURLToPath(new URL('./fresh-boq-readiness-evidence.mjs', import.meta.url));
+const sql = execFileSync(process.execPath, [reportScript, 'GEM/2026/B/1'], {encoding: 'utf8'});
+const projectionStart = '), shaped AS (';
+const projectionIndex = sql.indexOf(projectionStart);
+if (projectionIndex < 0) throw new Error('BOQ report projection could not be located');
+const projection = sql.slice(projectionIndex + 3).trim().replace(/;$/, '');
+
+process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified) AS (
+  VALUES
+    ('unavailable response', 'null'::jsonb, 'PROVISIONAL_SOURCE_RESPONSE_UNAVAILABLE', NULL::integer),
+    ('missing rows', '{"certified_rows":null}', 'PROVISIONAL_SOURCE_RESPONSE_UNAVAILABLE', NULL),
+    ('malformed rows', '{"certified_rows":{}}', 'PROVISIONAL_SOURCE_RESPONSE_UNAVAILABLE', NULL),
+    ('valid empty rows', '{}', 'PROVISIONAL_NO_CERTIFIED_ROWS', 0),
+    ('missing count', '{"expected":{"count":null}}', 'PROVISIONAL_EXPECTED_COUNT_MISSING', 0),
+    ('zero count', '{"expected":{"count":0}}', 'PROVISIONAL_EXPECTED_COUNT_INVALID', 0),
+    ('out of range count', '{"expected":{"count":2147483648}}', 'PROVISIONAL_EXPECTED_COUNT_INVALID', 0),
+    ('string count', '{"expected":{"count":"2"}}', 'PROVISIONAL_EXPECTED_COUNT_INVALID', 0),
+    ('string verification', '{"expected":{"verified":"true"}}', 'PROVISIONAL_EXPECTED_COUNT_UNVERIFIED', 0),
+    ('invalid hash', '{"expected":{"source_hash":"unconfirmed"}}', 'PROVISIONAL_EXPECTED_COUNT_UNVERIFIED', 0),
+    ('row count mismatch', '{"items":[{}]}', 'PROVISIONAL_ROW_COUNT_MISMATCH', 0),
+    ('partial certification', '{"certified_rows":[{}]}', 'PROVISIONAL_PARTIAL_CERTIFICATION', 1),
+    ('certified row overcount', '{"certified_rows":[{},{},{}]}', 'PROVISIONAL_CERTIFIED_OVERCOUNT', 3),
+    ('reported certification', '{"certified_rows":[{},{}]}', 'CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED', 2)
+), baseline AS (
+  SELECT '{"items":[{},{}],"certified_rows":[],"documents":[{}]}'::jsonb AS data,
+    jsonb_build_object('count', 2, 'verified', true, 'source_hash', repeat('a', 64)) AS expected
+), sources AS (
+  SELECT 1 AS id, name AS source_kind,
+    CASE WHEN patch = 'null'::jsonb THEN NULL
+      ELSE data || patch || jsonb_build_object('expected', expected || COALESCE(patch->'expected','{}'::jsonb))
+    END AS data
+  FROM cases CROSS JOIN baseline
+), target AS (
+  SELECT 1 AS id, 'GEM/2026/B/1'::text AS bid_number
+), actual AS (
+  WITH ${projection}
+), checks AS (
+  SELECT actual.readiness_scope IS NOT DISTINCT FROM cases.expected_scope
+     AND actual.certified_rows IS NOT DISTINCT FROM cases.expected_certified AS passed
+  FROM cases LEFT JOIN actual ON cases.name = actual.source_kind
+)
+SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
+  1 / bool_and(passed)::integer AS all_passed
+FROM checks;
+`);

@@ -7,7 +7,7 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
   process.exitCode = 2;
 } else {
   process.stdout.write(`WITH target AS (
-  SELECT id, bid_number, published_at, deadline, status
+  SELECT id, bid_number
   FROM public.tenders
   WHERE bid_number = '${bidNumber}'
 ), sources AS (
@@ -24,15 +24,21 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
     t.bid_number,
     s.source_kind,
     jsonb_array_length(CASE WHEN jsonb_typeof(s.data -> 'items') = 'array'
-      THEN s.data -> 'items' ELSE '[]'::jsonb END) AS item_rows,
+      THEN s.data -> 'items' END) AS item_rows,
     jsonb_array_length(CASE WHEN jsonb_typeof(s.data -> 'certified_rows') = 'array'
-      THEN s.data -> 'certified_rows' ELSE '[]'::jsonb END) AS certified_rows,
+      THEN s.data -> 'certified_rows' END) AS certified_rows,
     jsonb_array_length(CASE WHEN jsonb_typeof(s.data -> 'documents') = 'array'
-      THEN s.data -> 'documents' ELSE '[]'::jsonb END) AS document_count,
-    CASE WHEN s.data #>> '{expected,count}' ~ '^[0-9]+$'
-      THEN (s.data #>> '{expected,count}')::integer END AS expected_count,
-    (s.data #>> '{expected,verified}') = 'true' AS expected_verified,
-    NULLIF(s.data #>> '{expected,source_hash}', '') IS NOT NULL AS expected_hash_present
+      THEN s.data -> 'documents' END) AS document_count,
+    CASE
+      WHEN jsonb_typeof(s.data #> '{expected,count}') = 'number'
+        AND s.data #>> '{expected,count}' ~ '^[1-9][0-9]*$'
+        AND pg_input_is_valid(s.data #>> '{expected,count}', 'integer')
+      THEN (s.data #>> '{expected,count}')::integer
+    END AS expected_count,
+    s.data #>> '{expected,count}' IS NULL AS expected_count_missing,
+    (s.data #> '{expected,verified}') IS NOT DISTINCT FROM 'true'::jsonb AS expected_verified,
+    COALESCE(jsonb_typeof(s.data #> '{expected,source_hash}') = 'string'
+      AND s.data #>> '{expected,source_hash}' ~ '^[0-9a-fA-F]{64}$', false) AS expected_hash_present
   FROM sources s
   JOIN target t ON t.id = s.id
 )
@@ -46,7 +52,10 @@ SELECT
   expected_verified,
   expected_hash_present,
   CASE
-    WHEN expected_count IS NULL THEN 'PROVISIONAL_EXPECTED_COUNT_MISSING'
+    WHEN item_rows IS NULL OR certified_rows IS NULL OR document_count IS NULL
+      THEN 'PROVISIONAL_SOURCE_RESPONSE_UNAVAILABLE'
+    WHEN expected_count_missing THEN 'PROVISIONAL_EXPECTED_COUNT_MISSING'
+    WHEN expected_count IS NULL THEN 'PROVISIONAL_EXPECTED_COUNT_INVALID'
     WHEN expected_verified IS NOT TRUE OR expected_hash_present IS NOT TRUE
       THEN 'PROVISIONAL_EXPECTED_COUNT_UNVERIFIED'
     WHEN item_rows <> expected_count THEN 'PROVISIONAL_ROW_COUNT_MISMATCH'

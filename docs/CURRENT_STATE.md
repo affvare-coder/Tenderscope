@@ -1,4 +1,12 @@
-# Current state — 6 December 2026, 10:10 IST
+# Current state — 6 December 2026, 13:52 IST
+
+## BOQ readiness distinguishes unavailable evidence from zero certified rows
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) reports unavailable or malformed pack responses as provisional and keeps unavailable counts null. A valid empty certification array still reports zero. The expected count must be a positive PostgreSQL integer, the verification flag must be a JSON boolean, and the reported source hash must have SHA-256 format. Existing final pack gates still apply.
+- Fourteen read-only PostgreSQL cases passed against the report projection. Live Project A returned 11 extracted rows, three documents and zero certified rows for GEM/2026/B/8353993 in each source view. The BOQ and pack remain provisional.
+- Live Project A showed 12 attempts for 6 December, with page 1 pending and zero scanned rows. The 5 December window received its 16th attempt at 13:28 IST and retained page 3 and 20 scanned rows. All 1–6 December daily windows lacked an ordered completion receipt and recorded a latest network failure. The observed queue activity and partial pages leave the official coverage and missed-bid count unknown.
+
+## Prior checkpoint — 6 December 2026, 10:10 IST
 
 ## Fresh BOQ readiness is reported without promoting provisional evidence
 
