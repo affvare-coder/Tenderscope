@@ -66,6 +66,9 @@ SELECT
     WHEN j.verified_ordered_window THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
     WHEN j.id IS NULL THEN 'DAILY_JOB_RECORD_MISSING'
     WHEN j.completed_pages > 0 THEN 'PROVISIONAL_PARTIAL_PROGRESS'
+    WHEN j.state = 'queued' AND j.attempts = 0 AND j.failure_streak = 0
+      AND j.next_page IS NULL AND j.records_scanned = 0 AND f.job_id IS NULL
+      THEN 'AWAITING_FIRST_ATTEMPT'
     ELSE 'SOURCE_GAP_NO_COMPLETED_PAGE'
   END AS evidence_scope,
   f.source_gap_reason,

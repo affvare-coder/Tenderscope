@@ -25,6 +25,7 @@ test('publication evidence separates retry liveness from source coverage', () =>
   assert.doesNotMatch(sql, /eligible_wait_seconds[\s\S]{0,120}(?:VERIFIED_COMPLETE_ORDERED_WINDOW|PROVISIONAL_PARTIAL_PROGRESS)/);
   assert.match(sql, /WHEN j\.id IS NULL THEN 'DAILY_JOB_RECORD_MISSING'/);
   assert.match(sql, /WHEN j\.id IS NULL THEN 'NO_JOB_RECORD'/);
+  assert.match(sql, /j\.state = 'queued' AND j\.attempts = 0 AND j\.failure_streak = 0\s+AND j\.next_page IS NULL AND j\.records_scanned = 0 AND f\.job_id IS NULL\s+THEN 'AWAITING_FIRST_ATTEMPT'/);
 });
 
 test('publication evidence is read-only and excludes reusable source state', () => {

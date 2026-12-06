@@ -1,4 +1,12 @@
-# Current state — 6 December 2026, 20:04 IST
+# Current state — 7 December 2026, 01:02 IST
+
+## A freshly queued publication day has its own evidence status
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) labels a queued job with zero attempts, zero scanned rows, no saved page and no recorded failure as `AWAITING_FIRST_ATTEMPT`. The 7 December job enqueued at 01:00 IST and matched that status in Project A. A zero-attempt record with retained failure history remains a source gap. The verified coverage receipt requirements and existing retry timing still apply.
+- The 6 December window advanced from page 2 to page 11 with 100 scanned rows and 18 attempts. The 4 December window advanced from page 15 to page 16 with 150 scanned rows. The 1–6 December windows still lack ordered completion receipts and their latest recorded failures were network errors. The missed-bid count remains unknown.
+- All 17 read-only PostgreSQL checks, 170 repository tests and the build passed. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. Its BOQ and pack remain provisional. [BOQ readiness draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 6 December 2026, 20:04 IST
 
 ## Daily recovery report shows gaps in retained queue records
 

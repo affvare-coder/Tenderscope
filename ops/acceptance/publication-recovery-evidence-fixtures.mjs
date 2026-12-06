@@ -19,14 +19,16 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
     (9, 'overdue queued', 'queued', 2, '{}', false),
     (10, 'active backoff', 'queued', 0, '{}', false),
     (11, 'recently eligible', 'queued', 2, '{}', false),
-    (12, 'just eligible no page', 'queued', 0, '{}', false)
+    (12, 'just eligible no page', 'queued', 0, '{}', false),
+    (13, 'awaiting first attempt', 'queued', 0, '{"publication_order_verified":null,"publication_completed_at":null,"publication_coverage_status":null}', false),
+    (14, 'zero attempts with prior failure', 'queued', 0, '{}', false)
 ), fixture_clock AS (
   SELECT timestamptz '2026-12-05 12:00:00+00' AS at
 ), fixture_day AS (
   SELECT (at AT TIME ZONE 'Asia/Kolkata')::date AS day FROM fixture_clock
 ), fixture_jobs AS (
   SELECT id, 'publication-head:' || to_char(day - id, 'YYYY-MM-DD') AS dedupe_key,
-    state, 1 AS attempts, 0 AS failure_streak,
+    state, CASE WHEN id IN (13, 14) THEN 0 ELSE 1 END AS attempts, 0 AS failure_streak,
     CASE id
       WHEN 9 THEN fixture_clock.at - interval '5 hours'
       WHEN 10 THEN fixture_clock.at + interval '30 minutes'
@@ -36,16 +38,18 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
     END AS available_at,
     fixture_clock.at AS updated_at,
     '{"kind":"publication"}'::jsonb AS payload,
-    jsonb_build_object('publication',jsonb_build_object('page',CASE WHEN pages=0 THEN 1 ELSE 3 END)) AS cursor,
+    CASE WHEN id IN (13, 14) THEN '{}'::jsonb
+      ELSE jsonb_build_object('publication',jsonb_build_object('page',CASE WHEN pages=0 THEN 1 ELSE 3 END))
+    END AS cursor,
     jsonb_strip_nulls(
       '{"publication_order_verified":true,"publication_coverage_status":"COMPLETE_ORDERED_WINDOW","publication_completed_at":"2026-12-05T08:00:00.000Z","coverage_errors":0}'::jsonb
       || jsonb_build_object('publication_pages', pages) || patch
     ) AS stats
   FROM cases CROSS JOIN fixture_clock CROSS JOIN fixture_day
 ), fixture_failures AS (
-  SELECT 10 AS job_id, fixture_clock.at - interval '2 minutes' AS recorded_at,
+  SELECT job_id, fixture_clock.at - interval '2 minutes' AS recorded_at,
     fixture_clock.at + interval '30 minutes' AS retry_at, 'NETWORK_ERROR:fixture'::text AS error
-  FROM fixture_clock
+  FROM fixture_clock CROSS JOIN (VALUES (10), (14)) AS failed(job_id)
 ), actual AS (
 ${reportAt('(SELECT at FROM fixture_clock)')}
 ), before_enqueue AS (
@@ -55,9 +59,11 @@ ${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
 ), checks AS (
   SELECT (a.verified_ordered_window IS NOT DISTINCT FROM c.expected AND
     a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
-      WHEN c.pages > 0 THEN 'PROVISIONAL_PARTIAL_PROGRESS' ELSE 'SOURCE_GAP_NO_COMPLETED_PAGE' END) AND
-    a.next_page IS NOT DISTINCT FROM (CASE WHEN c.pages=0 THEN 1 ELSE 3 END) AND
-    a.source_gap_reason IS NOT DISTINCT FROM (CASE WHEN c.id=10 THEN 'OFFICIAL_SOURCE_NETWORK_ERROR' END) AND
+      WHEN c.pages > 0 THEN 'PROVISIONAL_PARTIAL_PROGRESS'
+      WHEN c.id = 13 THEN 'AWAITING_FIRST_ATTEMPT'
+      ELSE 'SOURCE_GAP_NO_COMPLETED_PAGE' END) AND
+    a.next_page IS NOT DISTINCT FROM (CASE WHEN c.id IN (13, 14) THEN NULL WHEN c.pages=0 THEN 1 ELSE 3 END) AND
+    a.source_gap_reason IS NOT DISTINCT FROM (CASE WHEN c.id IN (10, 14) THEN 'OFFICIAL_SOURCE_NETWORK_ERROR' END) AND
     a.retry_status IS NOT DISTINCT FROM (CASE
       WHEN c.expected THEN 'COMPLETE_NO_RETRY'
       WHEN c.state <> 'queued' THEN 'NOT_QUEUED'
@@ -67,16 +73,16 @@ ${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
     a.eligible_wait_seconds IS NOT DISTINCT FROM (CASE
       WHEN c.state = 'queued' AND c.id = 9 THEN 18000::bigint
       WHEN c.state = 'queued' AND c.id = 11 THEN 7200::bigint
-      WHEN c.state = 'queued' AND c.id = 12 THEN 0::bigint
+      WHEN c.state = 'queued' AND c.id IN (12, 13, 14) THEN 0::bigint
       ELSE NULL::bigint END)
   ) AS passed
   FROM cases c CROSS JOIN fixture_day LEFT JOIN actual a ON a.publication_day = day - c.id
   UNION ALL
-  SELECT count(*) = 3 AND bool_and(evidence_scope = 'DAILY_JOB_RECORD_MISSING'
+  SELECT count(*) = 1 AND bool_and(evidence_scope = 'DAILY_JOB_RECORD_MISSING'
     AND retry_status = 'NO_JOB_RECORD' AND NOT verified_ordered_window
     AND queue_state IS NULL AND attempts IS NULL AND completed_pages IS NULL
     AND records_scanned IS NULL AND source_gap_reason IS NULL)
-  FROM actual CROSS JOIN fixture_day WHERE publication_day IN (day, day - 13, day - 14)
+  FROM actual CROSS JOIN fixture_day WHERE publication_day = day
   UNION ALL
   SELECT count(*) = 14 AND count(*) FILTER (WHERE publication_day = day) = 0
   FROM before_enqueue CROSS JOIN fixture_day
