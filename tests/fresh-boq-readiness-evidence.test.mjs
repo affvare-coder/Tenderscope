@@ -20,6 +20,7 @@ test('fresh BOQ evidence is read-only, redacted and never equates row availabili
   assert.match(sql, /CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED/);
   assert.doesNotMatch(sql, /\b(?:insert|update|delete|truncate|drop|alter|create|grant|revoke)\b/i);
   const output = sql.slice(sql.lastIndexOf('\nSELECT\n'));
+  assert.match(output, /\battachment_availability,/);
   assert.doesNotMatch(output, /(?:specification|source_url|official_url|content_hash|s\.data)/i);
   assert.doesNotMatch(sql, /'COMPLETE'/);
 });

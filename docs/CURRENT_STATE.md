@@ -1,4 +1,13 @@
-# Current state — 7 December 2026, 10:59 IST
+# Current state — 7 December 2026, 16:02 IST
+
+## Pack report shows separate ATC and specification availability
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) reports listed attachment counts and available-with-hash counts separately for ATC and buyer specifications. Missing document data produces an unknown result. Availability leaves the document review and pack gates in place.
+- In each live pack view, GEM/2026/B/8346659 lists one ATC and one specification. Both lack an available hash-pinned version, and the pack has zero extracted rows and no expected count. GEM/2026/B/8353993 has one available hash-pinned specification, no separate ATC listed, and 11 extracted rows with zero certified rows. Both packs remain provisional.
+- At 16:02 IST, the 7 December discovery job still had 10 completed pages, 100 scanned rows and page 11 saved after nine attempts. The 1–7 December windows lack ordered completion receipts and their latest recorded failures were network errors. The missed-bid count remains unknown. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- All 21 read-only PostgreSQL checks, 171 repository tests and the build passed. The attachment fixture exercises a listed but unavailable ATC and separates a hash-pinned specification from an invalid pin.
+
+## Prior checkpoint — 7 December 2026, 10:59 IST
 
 ## BOQ readiness checks the source of each extracted row
 

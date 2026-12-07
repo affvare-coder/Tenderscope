@@ -40,17 +40,21 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
     COALESCE(jsonb_typeof(s.data #> '{expected,source_hash}') = 'string'
       AND s.data #>> '{expected,source_hash}' ~ '^[0-9a-fA-F]{64}$', false) AS expected_hash_present,
     evidence.expected_source_matches,
-    evidence.item_source_match_rows
+    evidence.item_source_match_rows,
+    evidence.attachment_availability
   FROM sources s
   JOIN target t ON t.id = s.id
   CROSS JOIN LATERAL (
-    WITH available_documents AS (
-      SELECT document ->> 'official_url' AS url, document ->> 'content_hash' AS sha256
+    WITH pack_documents AS (
+      SELECT document ->> 'kind' AS kind, document ->> 'availability' AS availability,
+        document ->> 'official_url' AS url, document ->> 'content_hash' AS sha256
       FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.data -> 'documents') = 'array'
         THEN s.data -> 'documents' END) AS docs(document)
-      WHERE document ->> 'availability' = 'available'
-        AND NULLIF(btrim(document ->> 'official_url'), '') IS NOT NULL
-        AND document ->> 'content_hash' ~ '^[0-9a-fA-F]{64}$'
+    ), available_documents AS (
+      SELECT kind, url, sha256 FROM pack_documents
+      WHERE availability = 'available'
+        AND NULLIF(btrim(url), '') IS NOT NULL
+        AND sha256 ~ '^[0-9a-fA-F]{64}$'
     )
     SELECT EXISTS (
       SELECT 1 FROM available_documents d
@@ -65,7 +69,14 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
           SELECT 1 FROM available_documents d
           WHERE d.url = item ->> 'source_url' AND d.sha256 = item ->> 'source_hash'
         )
-    ) END AS item_source_match_rows
+    ) END AS item_source_match_rows,
+    CASE WHEN jsonb_typeof(s.data -> 'documents') = 'array' THEN (
+      SELECT jsonb_object_agg(role.kind, jsonb_build_object(
+        'listed', (SELECT count(*) FROM pack_documents d WHERE d.kind = role.kind),
+        'available_with_hash', (SELECT count(*) FROM available_documents d WHERE d.kind = role.kind)
+      ))
+      FROM (VALUES ('atc'), ('specification')) AS role(kind)
+    ) END AS attachment_availability
   ) AS evidence
 )
 SELECT
@@ -79,6 +90,7 @@ SELECT
   expected_hash_present,
   expected_source_matches,
   item_source_match_rows,
+  attachment_availability,
   CASE
     WHEN item_rows IS NULL OR certified_rows IS NULL OR document_count IS NULL
       THEN 'PROVISIONAL_SOURCE_RESPONSE_UNAVAILABLE'

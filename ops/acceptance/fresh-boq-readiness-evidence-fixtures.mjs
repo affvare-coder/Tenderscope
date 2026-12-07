@@ -57,6 +57,19 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
       ELSE data || patch || jsonb_build_object('expected', expected || COALESCE(patch->'expected','{}'::jsonb))
     END AS data
   FROM cases CROSS JOIN baseline
+  UNION ALL
+  SELECT 1, 'distinct attachment availability', data || jsonb_build_object(
+    'expected', expected,
+    'documents', (data -> 'documents') || jsonb_build_array(
+      jsonb_build_object('kind', 'atc', 'availability', 'unverified',
+        'official_url', 'https://bidplus.gem.gov.in/fixture-atc.pdf', 'content_hash', repeat('b', 64)),
+      jsonb_build_object('kind', 'specification', 'availability', 'available',
+        'official_url', 'https://bidplus.gem.gov.in/fixture-spec.pdf', 'content_hash', repeat('c', 64)),
+      jsonb_build_object('kind', 'specification', 'availability', 'available',
+        'official_url', 'https://bidplus.gem.gov.in/fixture-other-spec.pdf', 'content_hash', 'malformed')
+    )
+  )
+  FROM baseline
 ), target AS (
   SELECT 1 AS id, 'GEM/2026/B/1'::text AS bid_number
 ), actual AS (
@@ -66,12 +79,19 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
      AND actual.certified_rows IS NOT DISTINCT FROM cases.expected_certified
      AND CASE cases.name
        WHEN 'unavailable response' THEN actual.item_source_match_rows IS NULL
+         AND actual.attachment_availability IS NULL
        WHEN 'items missing source' THEN actual.item_source_match_rows = 0
        WHEN 'items with stale hash and matching certified count' THEN actual.item_source_match_rows = 1
        WHEN 'reported certification' THEN actual.item_source_match_rows = 2
+         AND actual.attachment_availability = '{"atc":{"listed":0,"available_with_hash":0},"specification":{"listed":0,"available_with_hash":0}}'::jsonb
        ELSE true
      END AS passed
   FROM cases LEFT JOIN actual ON cases.name = actual.source_kind
+  UNION ALL
+  SELECT count(*) = 1 AND bool_and(
+    readiness_scope = 'PROVISIONAL_NO_CERTIFIED_ROWS' AND
+    attachment_availability = '{"atc":{"listed":1,"available_with_hash":0},"specification":{"listed":2,"available_with_hash":1}}'::jsonb
+  ) FROM actual WHERE source_kind = 'distinct attachment availability'
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / bool_and(passed)::integer AS all_passed
