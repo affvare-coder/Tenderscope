@@ -1,4 +1,12 @@
-# Current state — 7 December 2026, 16:02 IST
+# Current state — 8 December 2026, 01:57 IST
+
+## Reported BOQ certifications require current row and specification citations
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) compares reported certifications with unique current BOQ row keys and exact row source URL and SHA-256 pairs. It also checks that the specification citation has a positive integer page and points to an available document with the recorded URL and hash. Duplicate, orphaned and stale citations keep the report provisional. Actual page content and final pack readiness still require their existing checks.
+- The live report still shows 11 extracted rows and zero certified rows for GEM/2026/B/8353993 in all three pack views. All 28 read-only PostgreSQL checks, 171 repository tests and the build passed. Positive and negative certification cases used synthetic rows.
+- At 01:57 IST, the 8 December GeM job had completed one page with 10 scanned rows, and the 6 December job had advanced to 11 completed pages with 110 scanned rows. All 1–8 December jobs lacked ordered completion receipts and reported a latest network failure. The number of missed bids remains unknown. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+
+## Prior checkpoint — 7 December 2026, 16:02 IST
 
 ## Pack report shows separate ATC and specification availability
 

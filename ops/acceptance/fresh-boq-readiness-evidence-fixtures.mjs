@@ -40,17 +40,40 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
         'source_hash', repeat('a', 64))),
       'certified_rows', '[{},{}]'::jsonb
     ), 'PROVISIONAL_ITEM_SOURCE_UNMATCHED', 2),
-    ('partial certification', '{"certified_rows":[{}]}', 'PROVISIONAL_PARTIAL_CERTIFICATION', 1),
+    ('malformed partial certification', '{"certified_rows":[{}]}', 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1),
     ('certified row overcount', '{"certified_rows":[{},{},{}]}', 'PROVISIONAL_CERTIFIED_OVERCOUNT', 3),
-    ('reported certification', '{"certified_rows":[{},{}]}', 'CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED', 2)
+    ('reported certification missing evidence', '{"certified_rows":[{},{}]}', 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 2)
 ), baseline AS (
-  SELECT jsonb_build_object('items', jsonb_build_array(item, item), 'certified_rows', '[]'::jsonb,
+  SELECT jsonb_build_object('items', jsonb_build_array(
+    item || '{"item_key":"1"}'::jsonb, item || '{"item_key":"2"}'::jsonb), 'certified_rows', '[]'::jsonb,
     'documents', jsonb_build_array(jsonb_build_object('availability', 'available',
       'official_url', 'https://bidplus.gem.gov.in/fixture-boq.csv', 'content_hash', repeat('a', 64)))) AS data,
     jsonb_build_object('count', 2, 'verified', true, 'source_hash', repeat('a', 64),
       'source_url', 'https://bidplus.gem.gov.in/fixture-boq.csv') AS expected
   FROM (SELECT jsonb_build_object('source_url', 'https://bidplus.gem.gov.in/fixture-boq.csv',
     'source_hash', repeat('a', 64)) AS item) AS pinned_item
+), valid_citations AS (
+  SELECT data || jsonb_build_object('expected', expected,
+    'documents', (data -> 'documents') || jsonb_build_array(jsonb_build_object(
+      'kind', 'specification', 'availability', 'available', 'official_url',
+      'https://bidplus.gem.gov.in/fixture-spec.pdf', 'content_hash', repeat('b', 64)))) AS data,
+    jsonb_build_object('url', expected -> 'source_url', 'sha', expected -> 'source_hash',
+      'spec_url', 'https://bidplus.gem.gov.in/fixture-spec.pdf', 'spec_sha', repeat('b', 64), 'spec_page', 1) AS citation
+  FROM baseline
+), cited_rows AS (
+  SELECT data, citation || '{"key":"1"}'::jsonb AS first, citation || '{"key":"2"}'::jsonb AS second
+  FROM valid_citations
+), citation_cases AS (
+  SELECT name, data || jsonb_build_object('certified_rows', certifications) AS data, scope, matched
+  FROM cited_rows CROSS JOIN LATERAL (VALUES
+    ('current certification', jsonb_build_array(first, second), 'CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED', 2),
+    ('partial certification', jsonb_build_array(first), 'PROVISIONAL_PARTIAL_CERTIFICATION', 1),
+    ('duplicate certification', jsonb_build_array(first, first), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1),
+    ('orphan certification', jsonb_build_array(first, second || '{"key":"9"}'::jsonb), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1),
+    ('stale specification', jsonb_build_array(first, second || jsonb_build_object('spec_sha', repeat('c', 64))), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1),
+    ('wrong row hash', jsonb_build_array(first, second || jsonb_build_object('sha', repeat('c', 64))), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1),
+    ('invalid specification page', jsonb_build_array(first, second || '{"spec_page":0}'::jsonb), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1)
+  ) AS scenarios(name, certifications, scope, matched)
 ), sources AS (
   SELECT 1 AS id, name AS source_kind,
     CASE WHEN patch = 'null'::jsonb THEN NULL
@@ -70,6 +93,8 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     )
   )
   FROM baseline
+  UNION ALL
+  SELECT 1, name, data FROM citation_cases
 ), target AS (
   SELECT 1 AS id, 'GEM/2026/B/1'::text AS bid_number
 ), actual AS (
@@ -82,7 +107,8 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
          AND actual.attachment_availability IS NULL
        WHEN 'items missing source' THEN actual.item_source_match_rows = 0
        WHEN 'items with stale hash and matching certified count' THEN actual.item_source_match_rows = 1
-       WHEN 'reported certification' THEN actual.item_source_match_rows = 2
+       WHEN 'reported certification missing evidence' THEN actual.item_source_match_rows = 2
+         AND actual.matched_certified_rows = 0
          AND actual.attachment_availability = '{"atc":{"listed":0,"available_with_hash":0},"specification":{"listed":0,"available_with_hash":0}}'::jsonb
        ELSE true
      END AS passed
@@ -92,6 +118,9 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     readiness_scope = 'PROVISIONAL_NO_CERTIFIED_ROWS' AND
     attachment_availability = '{"atc":{"listed":1,"available_with_hash":0},"specification":{"listed":2,"available_with_hash":1}}'::jsonb
   ) FROM actual WHERE source_kind = 'distinct attachment availability'
+  UNION ALL
+  SELECT a.readiness_scope IS NOT DISTINCT FROM c.scope AND a.matched_certified_rows IS NOT DISTINCT FROM c.matched
+  FROM citation_cases c LEFT JOIN actual a ON a.source_kind = c.name
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / bool_and(passed)::integer AS all_passed

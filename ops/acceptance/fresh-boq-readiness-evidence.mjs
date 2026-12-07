@@ -41,6 +41,7 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
       AND s.data #>> '{expected,source_hash}' ~ '^[0-9a-fA-F]{64}$', false) AS expected_hash_present,
     evidence.expected_source_matches,
     evidence.item_source_match_rows,
+    evidence.matched_certified_rows,
     evidence.attachment_availability
   FROM sources s
   JOIN target t ON t.id = s.id
@@ -55,6 +56,11 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
       WHERE availability = 'available'
         AND NULLIF(btrim(url), '') IS NOT NULL
         AND sha256 ~ '^[0-9a-fA-F]{64}$'
+    ), current_items AS (
+      SELECT item ->> 'item_key' AS key, item ->> 'source_url' AS url, item ->> 'source_hash' AS sha256
+      FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.data -> 'items') = 'array'
+        THEN s.data -> 'items' END) AS rows(item)
+      WHERE item -> 'is_current' IS DISTINCT FROM 'false'::jsonb
     )
     SELECT EXISTS (
       SELECT 1 FROM available_documents d
@@ -63,13 +69,27 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
     ) AS expected_source_matches,
     CASE WHEN jsonb_typeof(s.data -> 'items') = 'array'
       AND jsonb_typeof(s.data -> 'documents') = 'array' THEN (
-      SELECT count(*) FROM jsonb_array_elements(s.data -> 'items') AS rows(item)
-      WHERE item -> 'is_current' IS DISTINCT FROM 'false'::jsonb
+      SELECT count(*) FROM current_items i
+      WHERE EXISTS (SELECT 1 FROM available_documents d WHERE d.url = i.url AND d.sha256 = i.sha256)
+    ) END AS item_source_match_rows,
+    CASE WHEN jsonb_typeof(s.data -> 'items') = 'array'
+      AND jsonb_typeof(s.data -> 'documents') = 'array'
+      AND jsonb_typeof(s.data -> 'certified_rows') = 'array' THEN (
+      SELECT count(DISTINCT cert ->> 'key')
+      FROM jsonb_array_elements(s.data -> 'certified_rows') AS entries(cert)
+      WHERE NULLIF(btrim(cert ->> 'key'), '') IS NOT NULL
+        AND jsonb_typeof(cert -> 'spec_page') = 'number'
+        AND cert ->> 'spec_page' ~ '^[1-9][0-9]*$'
+        AND pg_input_is_valid(cert ->> 'spec_page', 'integer')
         AND EXISTS (
           SELECT 1 FROM available_documents d
-          WHERE d.url = item ->> 'source_url' AND d.sha256 = item ->> 'source_hash'
+          WHERE d.url = cert ->> 'spec_url' AND d.sha256 = cert ->> 'spec_sha'
         )
-    ) END AS item_source_match_rows,
+        AND (
+          SELECT count(*) = 1 AND bool_and(i.url = cert ->> 'url' AND i.sha256 = cert ->> 'sha')
+          FROM current_items i WHERE i.key = cert ->> 'key'
+        )
+    ) END AS matched_certified_rows,
     CASE WHEN jsonb_typeof(s.data -> 'documents') = 'array' THEN (
       SELECT jsonb_object_agg(role.kind, jsonb_build_object(
         'listed', (SELECT count(*) FROM pack_documents d WHERE d.kind = role.kind),
@@ -90,6 +110,7 @@ SELECT
   expected_hash_present,
   expected_source_matches,
   item_source_match_rows,
+  matched_certified_rows,
   attachment_availability,
   CASE
     WHEN item_rows IS NULL OR certified_rows IS NULL OR document_count IS NULL
@@ -102,8 +123,9 @@ SELECT
     WHEN item_rows <> expected_count THEN 'PROVISIONAL_ROW_COUNT_MISMATCH'
     WHEN item_source_match_rows <> item_rows THEN 'PROVISIONAL_ITEM_SOURCE_UNMATCHED'
     WHEN certified_rows = 0 THEN 'PROVISIONAL_NO_CERTIFIED_ROWS'
-    WHEN certified_rows < expected_count THEN 'PROVISIONAL_PARTIAL_CERTIFICATION'
     WHEN certified_rows > expected_count THEN 'PROVISIONAL_CERTIFIED_OVERCOUNT'
+    WHEN matched_certified_rows <> certified_rows THEN 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED'
+    WHEN certified_rows < expected_count THEN 'PROVISIONAL_PARTIAL_CERTIFICATION'
     ELSE 'CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED'
   END AS readiness_scope
 FROM shaped
