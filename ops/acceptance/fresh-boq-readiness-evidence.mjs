@@ -39,17 +39,34 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
     (s.data #> '{expected,verified}') IS NOT DISTINCT FROM 'true'::jsonb AS expected_verified,
     COALESCE(jsonb_typeof(s.data #> '{expected,source_hash}') = 'string'
       AND s.data #>> '{expected,source_hash}' ~ '^[0-9a-fA-F]{64}$', false) AS expected_hash_present,
-    EXISTS (
-      SELECT 1
+    evidence.expected_source_matches,
+    evidence.item_source_match_rows
+  FROM sources s
+  JOIN target t ON t.id = s.id
+  CROSS JOIN LATERAL (
+    WITH available_documents AS (
+      SELECT document ->> 'official_url' AS url, document ->> 'content_hash' AS sha256
       FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.data -> 'documents') = 'array'
         THEN s.data -> 'documents' END) AS docs(document)
       WHERE document ->> 'availability' = 'available'
         AND NULLIF(btrim(document ->> 'official_url'), '') IS NOT NULL
-        AND document ->> 'official_url' = s.data #>> '{expected,source_url}'
-        AND document ->> 'content_hash' = s.data #>> '{expected,source_hash}'
-    ) AS expected_source_matches
-  FROM sources s
-  JOIN target t ON t.id = s.id
+        AND document ->> 'content_hash' ~ '^[0-9a-fA-F]{64}$'
+    )
+    SELECT EXISTS (
+      SELECT 1 FROM available_documents d
+      WHERE d.url = s.data #>> '{expected,source_url}'
+        AND d.sha256 = s.data #>> '{expected,source_hash}'
+    ) AS expected_source_matches,
+    CASE WHEN jsonb_typeof(s.data -> 'items') = 'array'
+      AND jsonb_typeof(s.data -> 'documents') = 'array' THEN (
+      SELECT count(*) FROM jsonb_array_elements(s.data -> 'items') AS rows(item)
+      WHERE item -> 'is_current' IS DISTINCT FROM 'false'::jsonb
+        AND EXISTS (
+          SELECT 1 FROM available_documents d
+          WHERE d.url = item ->> 'source_url' AND d.sha256 = item ->> 'source_hash'
+        )
+    ) END AS item_source_match_rows
+  ) AS evidence
 )
 SELECT
   bid_number,
@@ -61,6 +78,7 @@ SELECT
   expected_verified,
   expected_hash_present,
   expected_source_matches,
+  item_source_match_rows,
   CASE
     WHEN item_rows IS NULL OR certified_rows IS NULL OR document_count IS NULL
       THEN 'PROVISIONAL_SOURCE_RESPONSE_UNAVAILABLE'
@@ -70,6 +88,7 @@ SELECT
       THEN 'PROVISIONAL_EXPECTED_COUNT_UNVERIFIED'
     WHEN NOT expected_source_matches THEN 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED'
     WHEN item_rows <> expected_count THEN 'PROVISIONAL_ROW_COUNT_MISMATCH'
+    WHEN item_source_match_rows <> item_rows THEN 'PROVISIONAL_ITEM_SOURCE_UNMATCHED'
     WHEN certified_rows = 0 THEN 'PROVISIONAL_NO_CERTIFIED_ROWS'
     WHEN certified_rows < expected_count THEN 'PROVISIONAL_PARTIAL_CERTIFICATION'
     WHEN certified_rows > expected_count THEN 'PROVISIONAL_CERTIFIED_OVERCOUNT'

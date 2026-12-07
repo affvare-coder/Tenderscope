@@ -33,15 +33,24 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
       'content_hash', repeat('a', 64), 'availability', 'unverified'
     ))), 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED', 0),
     ('row count mismatch', '{"items":[{}]}', 'PROVISIONAL_ROW_COUNT_MISMATCH', 0),
+    ('items missing source', '{"items":[{},{}]}', 'PROVISIONAL_ITEM_SOURCE_UNMATCHED', 0),
+    ('items with stale hash and matching certified count', jsonb_build_object(
+      'items', jsonb_build_array(jsonb_build_object('source_url', 'https://bidplus.gem.gov.in/fixture-boq.csv',
+        'source_hash', repeat('b', 64)), jsonb_build_object('source_url', 'https://bidplus.gem.gov.in/fixture-boq.csv',
+        'source_hash', repeat('a', 64))),
+      'certified_rows', '[{},{}]'::jsonb
+    ), 'PROVISIONAL_ITEM_SOURCE_UNMATCHED', 2),
     ('partial certification', '{"certified_rows":[{}]}', 'PROVISIONAL_PARTIAL_CERTIFICATION', 1),
     ('certified row overcount', '{"certified_rows":[{},{},{}]}', 'PROVISIONAL_CERTIFIED_OVERCOUNT', 3),
     ('reported certification', '{"certified_rows":[{},{}]}', 'CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED', 2)
 ), baseline AS (
-  SELECT jsonb_build_object('items', '[{},{}]'::jsonb, 'certified_rows', '[]'::jsonb,
+  SELECT jsonb_build_object('items', jsonb_build_array(item, item), 'certified_rows', '[]'::jsonb,
     'documents', jsonb_build_array(jsonb_build_object('availability', 'available',
       'official_url', 'https://bidplus.gem.gov.in/fixture-boq.csv', 'content_hash', repeat('a', 64)))) AS data,
     jsonb_build_object('count', 2, 'verified', true, 'source_hash', repeat('a', 64),
       'source_url', 'https://bidplus.gem.gov.in/fixture-boq.csv') AS expected
+  FROM (SELECT jsonb_build_object('source_url', 'https://bidplus.gem.gov.in/fixture-boq.csv',
+    'source_hash', repeat('a', 64)) AS item) AS pinned_item
 ), sources AS (
   SELECT 1 AS id, name AS source_kind,
     CASE WHEN patch = 'null'::jsonb THEN NULL
@@ -54,7 +63,14 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
   WITH ${projection}
 ), checks AS (
   SELECT actual.readiness_scope IS NOT DISTINCT FROM cases.expected_scope
-     AND actual.certified_rows IS NOT DISTINCT FROM cases.expected_certified AS passed
+     AND actual.certified_rows IS NOT DISTINCT FROM cases.expected_certified
+     AND CASE cases.name
+       WHEN 'unavailable response' THEN actual.item_source_match_rows IS NULL
+       WHEN 'items missing source' THEN actual.item_source_match_rows = 0
+       WHEN 'items with stale hash and matching certified count' THEN actual.item_source_match_rows = 1
+       WHEN 'reported certification' THEN actual.item_source_match_rows = 2
+       ELSE true
+     END AS passed
   FROM cases LEFT JOIN actual ON cases.name = actual.source_kind
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,

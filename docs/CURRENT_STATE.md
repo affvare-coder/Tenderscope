@@ -1,4 +1,13 @@
-# Current state — 7 December 2026, 06:01 IST
+# Current state — 7 December 2026, 10:59 IST
+
+## BOQ readiness checks the source of each extracted row
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) counts extracted rows whose URL and SHA-256 match the same available pack document. Rows explicitly marked non-current are excluded from the matching count. A mismatch keeps the report provisional even when the expected, extracted and reported certified row counts agree. Final BOQ and pack gates still apply.
+- In Project A, all 11 extracted rows for GEM/2026/B/8353993 matched available sources in each of the three pack views. All views reported zero certified rows. GEM/2026/B/8346659 still has no published pack rows or expected count in those views, and both packs remain provisional.
+- At 10:59 IST, the 7 December discovery job had 10 completed pages, 100 scanned rows and a saved continuation at page 11 after seven attempts. The 1–7 December jobs still lack ordered completion receipts. Their latest recorded errors were network failures. The missed-bid count remains unknown. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- All 20 read-only PostgreSQL fixture cases, 171 repository tests and the build passed. The fixture covers stale row hashes even when the reported certified count matches.
+
+## Prior checkpoint — 7 December 2026, 06:01 IST
 
 ## BOQ expected counts must match an available attachment
 

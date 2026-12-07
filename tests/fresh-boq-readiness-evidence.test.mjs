@@ -15,6 +15,7 @@ test('fresh BOQ evidence is read-only, redacted and never equates row availabili
   assert.match(sql, /PROVISIONAL_SOURCE_RESPONSE_UNAVAILABLE/);
   assert.match(sql, /PROVISIONAL_EXPECTED_COUNT_INVALID/);
   assert.match(sql, /PROVISIONAL_EXPECTED_SOURCE_UNMATCHED/);
+  assert.match(sql, /item_source_match_rows <> item_rows THEN 'PROVISIONAL_ITEM_SOURCE_UNMATCHED'/);
   assert.match(sql, /PROVISIONAL_NO_CERTIFIED_ROWS/);
   assert.match(sql, /CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED/);
   assert.doesNotMatch(sql, /\b(?:insert|update|delete|truncate|drop|alter|create|grant|revoke)\b/i);
