@@ -14,10 +14,12 @@ test('fresh BOQ evidence is read-only, redacted and never equates row availabili
   assert.match(sql, /bid_pack_extracted_source\(t\.id, false\)/);
   assert.match(sql, /PROVISIONAL_SOURCE_RESPONSE_UNAVAILABLE/);
   assert.match(sql, /PROVISIONAL_EXPECTED_COUNT_INVALID/);
+  assert.match(sql, /PROVISIONAL_EXPECTED_SOURCE_UNMATCHED/);
   assert.match(sql, /PROVISIONAL_NO_CERTIFIED_ROWS/);
   assert.match(sql, /CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED/);
   assert.doesNotMatch(sql, /\b(?:insert|update|delete|truncate|drop|alter|create|grant|revoke)\b/i);
-  assert.doesNotMatch(sql, /(?:item text|specification|source_url|content_hash|document body)/i);
+  const output = sql.slice(sql.lastIndexOf('\nSELECT\n'));
+  assert.doesNotMatch(output, /(?:specification|source_url|official_url|content_hash|s\.data)/i);
   assert.doesNotMatch(sql, /'COMPLETE'/);
 });
 

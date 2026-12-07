@@ -38,7 +38,16 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
     s.data #>> '{expected,count}' IS NULL AS expected_count_missing,
     (s.data #> '{expected,verified}') IS NOT DISTINCT FROM 'true'::jsonb AS expected_verified,
     COALESCE(jsonb_typeof(s.data #> '{expected,source_hash}') = 'string'
-      AND s.data #>> '{expected,source_hash}' ~ '^[0-9a-fA-F]{64}$', false) AS expected_hash_present
+      AND s.data #>> '{expected,source_hash}' ~ '^[0-9a-fA-F]{64}$', false) AS expected_hash_present,
+    EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.data -> 'documents') = 'array'
+        THEN s.data -> 'documents' END) AS docs(document)
+      WHERE document ->> 'availability' = 'available'
+        AND NULLIF(btrim(document ->> 'official_url'), '') IS NOT NULL
+        AND document ->> 'official_url' = s.data #>> '{expected,source_url}'
+        AND document ->> 'content_hash' = s.data #>> '{expected,source_hash}'
+    ) AS expected_source_matches
   FROM sources s
   JOIN target t ON t.id = s.id
 )
@@ -51,6 +60,7 @@ SELECT
   expected_count,
   expected_verified,
   expected_hash_present,
+  expected_source_matches,
   CASE
     WHEN item_rows IS NULL OR certified_rows IS NULL OR document_count IS NULL
       THEN 'PROVISIONAL_SOURCE_RESPONSE_UNAVAILABLE'
@@ -58,6 +68,7 @@ SELECT
     WHEN expected_count IS NULL THEN 'PROVISIONAL_EXPECTED_COUNT_INVALID'
     WHEN expected_verified IS NOT TRUE OR expected_hash_present IS NOT TRUE
       THEN 'PROVISIONAL_EXPECTED_COUNT_UNVERIFIED'
+    WHEN NOT expected_source_matches THEN 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED'
     WHEN item_rows <> expected_count THEN 'PROVISIONAL_ROW_COUNT_MISMATCH'
     WHEN certified_rows = 0 THEN 'PROVISIONAL_NO_CERTIFIED_ROWS'
     WHEN certified_rows < expected_count THEN 'PROVISIONAL_PARTIAL_CERTIFICATION'

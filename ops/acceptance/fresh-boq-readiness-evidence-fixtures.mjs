@@ -22,13 +22,26 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     ('string count', '{"expected":{"count":"2"}}', 'PROVISIONAL_EXPECTED_COUNT_INVALID', 0),
     ('string verification', '{"expected":{"verified":"true"}}', 'PROVISIONAL_EXPECTED_COUNT_UNVERIFIED', 0),
     ('invalid hash', '{"expected":{"source_hash":"unconfirmed"}}', 'PROVISIONAL_EXPECTED_COUNT_UNVERIFIED', 0),
+    ('stale hash with matching counts', jsonb_build_object(
+      'expected', jsonb_build_object('source_hash', repeat('b', 64)), 'certified_rows', '[{},{}]'::jsonb
+    ), 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED', 2),
+    ('same hash different URL', '{"expected":{"source_url":"https://bidplus.gem.gov.in/other.csv"}}',
+      'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED', 0),
+    ('missing expected URL', '{"expected":{"source_url":null}}', 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED', 0),
+    ('matching but unavailable', jsonb_build_object('documents', jsonb_build_array(jsonb_build_object(
+      'official_url', 'https://bidplus.gem.gov.in/fixture-boq.csv',
+      'content_hash', repeat('a', 64), 'availability', 'unverified'
+    ))), 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED', 0),
     ('row count mismatch', '{"items":[{}]}', 'PROVISIONAL_ROW_COUNT_MISMATCH', 0),
     ('partial certification', '{"certified_rows":[{}]}', 'PROVISIONAL_PARTIAL_CERTIFICATION', 1),
     ('certified row overcount', '{"certified_rows":[{},{},{}]}', 'PROVISIONAL_CERTIFIED_OVERCOUNT', 3),
     ('reported certification', '{"certified_rows":[{},{}]}', 'CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED', 2)
 ), baseline AS (
-  SELECT '{"items":[{},{}],"certified_rows":[],"documents":[{}]}'::jsonb AS data,
-    jsonb_build_object('count', 2, 'verified', true, 'source_hash', repeat('a', 64)) AS expected
+  SELECT jsonb_build_object('items', '[{},{}]'::jsonb, 'certified_rows', '[]'::jsonb,
+    'documents', jsonb_build_array(jsonb_build_object('availability', 'available',
+      'official_url', 'https://bidplus.gem.gov.in/fixture-boq.csv', 'content_hash', repeat('a', 64)))) AS data,
+    jsonb_build_object('count', 2, 'verified', true, 'source_hash', repeat('a', 64),
+      'source_url', 'https://bidplus.gem.gov.in/fixture-boq.csv') AS expected
 ), sources AS (
   SELECT 1 AS id, name AS source_kind,
     CASE WHEN patch = 'null'::jsonb THEN NULL
