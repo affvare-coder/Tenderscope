@@ -1,4 +1,12 @@
-# Current state — 7 December 2026, 01:02 IST
+# Current state — 7 December 2026, 21:04 IST
+
+## Publication failure reasons identify the failing layer
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) classifies the latest retained failure using the worker's fixed codes. The report distinguishes timeouts, HTTP and session failures, invalid source responses, incomplete or mismatched pages, page-budget limits, and worker or lease failures. Unrecognized codes map to a generic failure label. The report still requires ordered-window proof to verify coverage.
+- At 21:04 IST, the 7 December job had 12 attempts and retained 10 completed pages, 100 scanned rows and page 11 as the continuation. All 1–7 December jobs lacked ordered completion receipts and reported a latest network failure. In the separate six-hour diagnostic sample, four retained responses reported session-header failures and two reported listing-header failures. The missed-bid count remains unknown.
+- All 31 read-only PostgreSQL checks, 170 repository tests and the build passed. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. Its BOQ and pack remain provisional. [BOQ readiness draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 7 December 2026, 01:02 IST
 
 ## A freshly queued publication day has its own evidence status
 

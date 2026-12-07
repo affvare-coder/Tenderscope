@@ -52,6 +52,29 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
   FROM fixture_clock CROSS JOIN (VALUES (10), (14)) AS failed(job_id)
 ), actual AS (
 ${reportAt('(SELECT at FROM fixture_clock)')}
+), classification_cases(job_id, error, expected_reason) AS (
+  VALUES
+    (1, 'TIMEOUT: fixture', 'OFFICIAL_SOURCE_TIMEOUT'),
+    (2, 'HTTP_ERROR: HTTP 503: fixture', 'OFFICIAL_SOURCE_HTTP_ERROR'),
+    (3, 'ACCESS_RESTRICTED: fixture', 'OFFICIAL_SOURCE_ACCESS_RESTRICTED'),
+    (4, 'CSRF_EXPIRED: fixture', 'OFFICIAL_SOURCE_SESSION_REJECTED'),
+    (5, 'SOURCE_SCHEMA_CHANGED: fixture', 'OFFICIAL_SOURCE_RESPONSE_INVALID'),
+    (6, 'PUBLICATION_SOURCE_EMPTY: fixture', 'OFFICIAL_SOURCE_PAGE_UNVERIFIED'),
+    (7, 'PAGINATION_MISMATCH: fixture', 'OFFICIAL_SOURCE_PAGE_UNVERIFIED'),
+    (8, 'PAGE_LIMIT_REACHED: fixture', 'WORKER_PAGE_LIMIT_REACHED'),
+    (9, 'PUBLICATION_WORKER_ERROR', 'PUBLICATION_WORKER_ERROR'),
+    (10, 'lease_expired', 'WORKER_LEASE_EXPIRED'),
+    (11, 'NETWORK_ERROR_SUFFIX: private fixture message', 'OTHER_RECORDED_FAILURE'),
+    (12, 'SOURCE_UNAVAILABLE: fixture', 'OFFICIAL_SOURCE_UNAVAILABLE'),
+    (13, 'NETWORK_ERROR: fixture', 'OFFICIAL_SOURCE_NETWORK_ERROR'),
+    (14, 'CSRF_MISSING: fixture', 'OFFICIAL_SOURCE_SESSION_REJECTED')
+), classification_failures AS (
+  SELECT job_id, at - interval '1 minute' AS recorded_at, at AS retry_at, error
+  FROM classification_cases CROSS JOIN fixture_clock
+  UNION ALL
+  SELECT 12, at - interval '1 hour', at, 'NETWORK_ERROR: older fixture' FROM fixture_clock
+), classified_failures AS (
+${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_failures', 'classification_failures')}
 ), before_enqueue AS (
 ${reportAt("(SELECT at - interval '16 hours 31 minutes' FROM fixture_clock)")}
 ), at_enqueue AS (
@@ -90,6 +113,10 @@ ${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
   SELECT count(*) = 15 AND count(*) FILTER (
     WHERE publication_day = day AND evidence_scope = 'DAILY_JOB_RECORD_MISSING') = 1
   FROM at_enqueue CROSS JOIN fixture_day
+  UNION ALL
+  SELECT a.source_gap_reason IS NOT DISTINCT FROM c.expected_reason
+  FROM classification_cases c CROSS JOIN fixture_day
+  LEFT JOIN classified_failures a ON a.publication_day = day - c.job_id
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / (bool_and(passed)::int) AS all_passed FROM checks;
