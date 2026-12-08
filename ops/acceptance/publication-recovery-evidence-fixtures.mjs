@@ -44,7 +44,7 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
     END AS cursor,
     jsonb_strip_nulls(
       '{"publication_order_verified":true,"publication_coverage_status":"COMPLETE_ORDERED_WINDOW","publication_completed_at":"2026-12-05T08:00:00.000Z","coverage_errors":0}'::jsonb
-      || jsonb_build_object('publication_pages', pages) || patch
+      || jsonb_build_object('publication_pages', pages, 'records_scanned', pages * 10) || patch
     ) AS stats
   FROM cases CROSS JOIN fixture_clock CROSS JOIN fixture_day
 ), fixture_failures AS (
@@ -65,6 +65,20 @@ ${reportAt('(SELECT at FROM fixture_clock)')}
   FROM fixture_jobs j JOIN receipt_time_cases c ON c.job_id = j.id
 ), receipt_times AS (
 ${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_jobs', 'receipt_time_jobs')}
+), counter_cases(job_id, stat_patch, patched_cursor, expected_pages, expected_scanned, expected_page, expected_scope) AS (
+  VALUES
+    (1, '{"publication_pages":"2"}'::jsonb, '{}'::jsonb, NULL::int, 20, NULL::int, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
+    (2, '{"records_scanned":2147483648}', '{}', 2, NULL, NULL, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
+    (3, '{}', '{"publication":{"page":-1}}', 2, 20, NULL, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
+    (4, '{"publication_pages":0,"records_scanned":0}', '{}', 0, 0, NULL, 'SOURCE_GAP_NO_COMPLETED_PAGE'),
+    (5, '{"records_scanned":0}', '{}', 2, 0, NULL, 'PROVISIONAL_PARTIAL_PROGRESS')
+), counter_jobs AS (
+  SELECT j.id, j.dedupe_key, j.state, j.attempts, j.failure_streak, j.created_at,
+    j.available_at, j.updated_at, j.payload, c.patched_cursor AS cursor,
+    j.stats || '{"coverage_errors":0,"publication_completed_at":"2026-12-05T08:00:00Z"}'::jsonb || c.stat_patch AS stats
+  FROM fixture_jobs j JOIN counter_cases c ON c.job_id = j.id
+), counter_reports AS (
+${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_jobs', 'counter_jobs')}
 ), classification_cases(job_id, error, expected_reason) AS (
   VALUES
     (1, 'TIMEOUT: fixture', 'OFFICIAL_SOURCE_TIMEOUT'),
@@ -136,6 +150,14 @@ ${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
       THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW' ELSE 'PROVISIONAL_PARTIAL_PROGRESS' END)
   FROM receipt_time_cases c CROSS JOIN fixture_day
   LEFT JOIN receipt_times a ON a.publication_day = day - c.job_id
+  UNION ALL
+  SELECT NOT a.verified_ordered_window
+    AND a.completed_pages IS NOT DISTINCT FROM c.expected_pages
+    AND a.records_scanned IS NOT DISTINCT FROM c.expected_scanned
+    AND a.next_page IS NOT DISTINCT FROM c.expected_page
+    AND a.evidence_scope IS NOT DISTINCT FROM c.expected_scope
+  FROM counter_cases c CROSS JOIN fixture_day
+  LEFT JOIN counter_reports a ON a.publication_day = day - c.job_id
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / (bool_and(passed)::int) AS all_passed FROM checks;

@@ -18,9 +18,12 @@ WITH report_clock AS (
     j.created_at,
     j.available_at,
     j.updated_at,
-    NULLIF(j.cursor #>> '{publication,page}', '')::integer AS next_page,
-    COALESCE(NULLIF(j.stats ->> 'publication_pages', '')::integer, 0) AS completed_pages,
-    COALESCE(NULLIF(j.stats ->> 'records_scanned', '')::integer, 0) AS records_scanned,
+    parsed.next_page,
+    CASE WHEN raw.pages IS NULL THEN 0 ELSE parsed.completed_pages END AS completed_pages,
+    CASE WHEN raw.scanned IS NULL THEN 0 ELSE parsed.records_scanned END AS records_scanned,
+    (raw.page IS NULL OR parsed.next_page IS NOT NULL)
+      AND (raw.pages IS NULL OR parsed.completed_pages IS NOT NULL)
+      AND (raw.scanned IS NULL OR parsed.records_scanned IS NOT NULL) AS counters_valid,
     ((j.stats -> 'publication_order_verified') IS NOT DISTINCT FROM 'true'::jsonb) AS order_preserved,
     j.stats ->> 'publication_coverage_status' AS coverage_status,
     CASE
@@ -31,6 +34,19 @@ WITH report_clock AS (
     j.stats -> 'coverage_errors' AS coverage_errors
   FROM daily_windows d
   JOIN public.sync_jobs j ON j.dedupe_key = 'publication-head:' || to_char(d.publication_day, 'YYYY-MM-DD')
+  CROSS JOIN LATERAL (
+    SELECT j.cursor #> '{publication,page}' AS page,
+      j.stats -> 'publication_pages' AS pages, j.stats -> 'records_scanned' AS scanned
+  ) raw
+  CROSS JOIN LATERAL (
+    SELECT
+      CASE WHEN jsonb_typeof(raw.page) = 'number' AND raw.page::text ~ '^[1-9][0-9]*$'
+        AND pg_input_is_valid(raw.page::text, 'integer') THEN raw.page::text::integer END AS next_page,
+      CASE WHEN jsonb_typeof(raw.pages) = 'number' AND raw.pages::text ~ '^[0-9]+$'
+        AND pg_input_is_valid(raw.pages::text, 'integer') THEN raw.pages::text::integer END AS completed_pages,
+      CASE WHEN jsonb_typeof(raw.scanned) = 'number' AND raw.scanned::text ~ '^[0-9]+$'
+        AND pg_input_is_valid(raw.scanned::text, 'integer') THEN raw.scanned::text::integer END AS records_scanned
+  ) parsed
   WHERE j.payload ->> 'kind' = 'publication'
 ), classified_jobs AS (
   SELECT j.*, (
@@ -39,6 +55,7 @@ WITH report_clock AS (
     AND j.order_preserved
     AND j.completed_at BETWEEN j.created_at AND statement_timestamp()
     AND j.coverage_errors = '0'::jsonb
+    AND j.counters_valid AND j.completed_pages > 0 AND j.records_scanned > 0
   ) IS TRUE AS verified_ordered_window
   FROM publication_jobs j
 ), latest_failure AS (
@@ -80,6 +97,7 @@ SELECT
   CASE
     WHEN j.verified_ordered_window THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
     WHEN j.id IS NULL THEN 'DAILY_JOB_RECORD_MISSING'
+    WHEN NOT j.counters_valid THEN 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'
     WHEN j.completed_pages > 0 THEN 'PROVISIONAL_PARTIAL_PROGRESS'
     WHEN j.state = 'queued' AND j.attempts = 0 AND j.failure_streak = 0
       AND j.next_page IS NULL AND j.records_scanned = 0 AND f.job_id IS NULL

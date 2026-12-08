@@ -1,4 +1,12 @@
-# Current state — 8 December 2026, 06:56 IST
+# Current state — 8 December 2026, 11:56 IST
+
+## Invalid publication counters stay provisional
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) reports malformed page or row counters as unknown and labels the affected daily job `PROVISIONAL_INVALID_PROGRESS_COUNTERS`. A malformed job can no longer stop the report for other days. A verified receipt also requires positive completed-page and scanned-row counts.
+- The live 30 November receipt still verifies with 97 completed pages and 970 scanned rows. The 8 December job still had one completed page and 10 scanned rows after seven attempts at 11:56 IST. The 1–8 December windows lack verified receipts and their latest recorded failures were network errors. The missed-bid count remains unknown.
+- All 39 read-only PostgreSQL checks, 170 repository tests and the build passed. This change is limited to reporting. The BOQ and pack verification evidence remains provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 8 December 2026, 06:56 IST
 
 ## Ordered coverage receipts must fit the job timeline
 
