@@ -19,6 +19,8 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
   UNION ALL
   SELECT t.id, 'extracted', public.bid_pack_extracted_source(t.id, false)
   FROM target t
+), representation AS MATERIALIZED (
+  SELECT t.id, public.representation_sources(t.id) AS data FROM target t
 ), shaped AS (
   SELECT
     t.bid_number,
@@ -45,6 +47,7 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
     evidence.attachment_availability
   FROM sources s
   JOIN target t ON t.id = s.id
+  JOIN representation r ON r.id = t.id
   CROSS JOIN LATERAL (
     WITH pack_documents AS (
       SELECT document ->> 'kind' AS kind, document ->> 'availability' AS availability,
@@ -61,6 +64,17 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
       FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.data -> 'items') = 'array'
         THEN s.data -> 'items' END) AS rows(item)
       WHERE item -> 'is_current' IS DISTINCT FROM 'false'::jsonb
+    ), cached_reviews AS (
+      SELECT review ->> 'kind' AS kind, review ->> 'url' AS url, review ->> 'sha' AS sha256,
+        review -> 'checked_pages' AS pages
+      FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.data) = 'array' THEN r.data END) AS entries(review)
+      WHERE CASE WHEN jsonb_typeof(review -> 'checked_pages') = 'array'
+        THEN jsonb_array_length(review -> 'checked_pages') > 0 ELSE false END
+    ), cached_attachments AS (
+      SELECT d.kind, bool_or(c.pages @? '$[*] ? (@.needs_image_review == true)') AS needs_image_review
+      FROM available_documents d
+      JOIN cached_reviews c USING (kind, url, sha256)
+      GROUP BY d.kind, d.url, d.sha256
     )
     SELECT EXISTS (
       SELECT 1 FROM available_documents d
@@ -93,7 +107,10 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
     CASE WHEN jsonb_typeof(s.data -> 'documents') = 'array' THEN (
       SELECT jsonb_object_agg(role.kind, jsonb_build_object(
         'listed', (SELECT count(*) FROM pack_documents d WHERE d.kind = role.kind),
-        'available_with_hash', (SELECT count(*) FROM available_documents d WHERE d.kind = role.kind)
+        'available_with_hash', (SELECT count(*) FROM available_documents d WHERE d.kind = role.kind),
+        'with_cached_pages', (SELECT count(*) FROM cached_attachments d WHERE d.kind = role.kind),
+        'with_cached_image_review_flag', (SELECT count(*) FROM cached_attachments d
+          WHERE d.kind = role.kind AND d.needs_image_review)
       ))
       FROM (VALUES ('atc'), ('specification')) AS role(kind)
     ) END AS attachment_availability

@@ -97,6 +97,15 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
   SELECT 1, name, data FROM citation_cases
 ), target AS (
   SELECT 1 AS id, 'GEM/2026/B/1'::text AS bid_number
+), representation AS (
+  SELECT 1 AS id, jsonb_build_array(
+    jsonb_build_object('kind', 'specification', 'url', 'https://bidplus.gem.gov.in/fixture-spec.pdf',
+      'sha', repeat('c', 64), 'checked_pages', '[{"page":1,"needs_image_review":true}]'::jsonb),
+    jsonb_build_object('kind', 'specification', 'url', 'https://bidplus.gem.gov.in/fixture-spec.pdf',
+      'sha', repeat('e', 64), 'checked_pages', '[{"page":1,"needs_image_review":true}]'::jsonb),
+    jsonb_build_object('kind', 'atc', 'url', 'https://bidplus.gem.gov.in/fixture-atc.pdf',
+      'sha', repeat('b', 64), 'checked_pages', '[{"page":1,"needs_image_review":true}]'::jsonb)
+  ) AS data
 ), actual AS (
   WITH ${projection}
 ), checks AS (
@@ -109,17 +118,18 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
        WHEN 'items with stale hash and matching certified count' THEN actual.item_source_match_rows = 1
        WHEN 'reported certification missing evidence' THEN actual.item_source_match_rows = 2
          AND actual.matched_certified_rows = 0
-         AND actual.attachment_availability = '{"atc":{"listed":0,"available_with_hash":0},"specification":{"listed":0,"available_with_hash":0}}'::jsonb
+         AND actual.attachment_availability = '{"atc":{"listed":0,"available_with_hash":0,"with_cached_pages":0,"with_cached_image_review_flag":0},"specification":{"listed":0,"available_with_hash":0,"with_cached_pages":0,"with_cached_image_review_flag":0}}'::jsonb
        ELSE true
      END AS passed
   FROM cases LEFT JOIN actual ON cases.name = actual.source_kind
   UNION ALL
   SELECT count(*) = 1 AND bool_and(
     readiness_scope = 'PROVISIONAL_NO_CERTIFIED_ROWS' AND
-    attachment_availability = '{"atc":{"listed":1,"available_with_hash":0},"specification":{"listed":2,"available_with_hash":1}}'::jsonb
+    attachment_availability = '{"atc":{"listed":1,"available_with_hash":0,"with_cached_pages":0,"with_cached_image_review_flag":0},"specification":{"listed":2,"available_with_hash":1,"with_cached_pages":1,"with_cached_image_review_flag":1}}'::jsonb
   ) FROM actual WHERE source_kind = 'distinct attachment availability'
   UNION ALL
   SELECT a.readiness_scope IS NOT DISTINCT FROM c.scope AND a.matched_certified_rows IS NOT DISTINCT FROM c.matched
+    AND a.attachment_availability #> '{specification,with_cached_pages}' = '0'::jsonb
   FROM citation_cases c LEFT JOIN actual a ON a.source_kind = c.name
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,

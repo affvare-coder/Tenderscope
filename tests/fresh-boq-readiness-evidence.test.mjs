@@ -12,6 +12,7 @@ test('fresh BOQ evidence is read-only, redacted and never equates row availabili
   assert.match(sql, /bid_pack_source\(t\.id, false\)/);
   assert.match(sql, /bid_pack_reviewed_source\(t\.id, false\)/);
   assert.match(sql, /bid_pack_extracted_source\(t\.id, false\)/);
+  assert.match(sql, /public\.representation_sources\(t\.id\)/);
   assert.match(sql, /PROVISIONAL_SOURCE_RESPONSE_UNAVAILABLE/);
   assert.match(sql, /PROVISIONAL_EXPECTED_COUNT_INVALID/);
   assert.match(sql, /PROVISIONAL_EXPECTED_SOURCE_UNMATCHED/);

@@ -1,4 +1,13 @@
-# Current state — 8 December 2026, 01:57 IST
+# Current state — 8 December 2026, 09:37 IST
+
+## BOQ readiness shows cached attachment pages flagged for visual review
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) reports how many available ATC and specification attachments have cached pages and how many carry an image-review flag. The report matches document kind, URL and SHA-256 against the existing representation-source view and returns counts. The flags describe cached evidence. The certification checks still apply.
+- For GEM/2026/B/8353993, all three live pack views show a hash-matched specification with one cached page flagged for image review. The cache has zero specification rows, and the pack has 11 extracted BOQ rows and zero certified rows. For GEM/2026/B/8346659, neither the listed ATC nor the specification has an available hash-pinned copy or matching cached pages. Fresh official retrieval was unavailable in this check. Both packs remain provisional.
+- At 09:37 IST the 8 December job held at one completed page and 10 scanned rows after seven attempts. The 4 and 5 December jobs each recorded another attempt without advancing. The 1–8 December jobs still lack ordered completion receipts. The missed-bid count remains unknown. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- All 28 read-only PostgreSQL checks, 171 repository tests and the build passed. Fixtures cover matching cached pages, a different hash at the same URL and cached pages for an unavailable attachment.
+
+## Prior checkpoint — 8 December 2026, 01:57 IST
 
 ## Reported BOQ certifications require current row and specification citations
 
