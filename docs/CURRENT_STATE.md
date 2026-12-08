@@ -1,4 +1,13 @@
-# Current state — 8 December 2026, 11:56 IST
+# Current state — 8 December 2026, 17:37 IST
+
+## Daily continuation rotation can lose its turn
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds a read-only replay in `ops/acceptance/publication-rotation-replay.sql`. The oldest eligible continuation wins the second source slot when the immediately preceding claim was a publication. When a light-head or reconciliation claim takes the first slot, the newer publication can take the second slot and discovery can take the third. The replay checks the current dispatcher digest and covers the fresh daily head and active backoff cases.
+- The replay models the fallback ranking among publication and discovery contenders and starts from synthetic queue states. Aggregate live queue evidence does not establish which claim sequence produced the wait on any specific date. An exact isolated dispatcher replay with interleaved claims is needed before proposing a change to claim ordering.
+- At about 17:37 IST, the 8 December scan held one completed page and 10 rows after nine attempts. Six of the 1–8 December jobs had been eligible for more than four hours, including the 3 December job at about 31 hours. All eight windows remain provisional with latest network failures. The six-hour retained sample had three session-header and two listing-header failures. The 30 November window remains verified at 97 pages and 970 rows. The missed-bid count remains unknown.
+- The seven ranking replay cases, 39 recovery SQL checks, 170 repository tests and the build passed. GEM/2026/B/8353993 still has 11 extracted rows, zero certified rows and a linked specification flagged for image review. No distinct buyer ATC was listed in the returned pack evidence. Its BOQ and pack remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 8 December 2026, 11:56 IST
 
 ## Invalid publication counters stay provisional
 
