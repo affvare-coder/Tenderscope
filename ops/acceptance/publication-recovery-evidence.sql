@@ -15,6 +15,7 @@ WITH report_clock AS (
     j.state,
     j.attempts,
     j.failure_streak,
+    j.created_at,
     j.available_at,
     j.updated_at,
     NULLIF(j.cursor #>> '{publication,page}', '')::integer AS next_page,
@@ -22,7 +23,11 @@ WITH report_clock AS (
     COALESCE(NULLIF(j.stats ->> 'records_scanned', '')::integer, 0) AS records_scanned,
     ((j.stats -> 'publication_order_verified') IS NOT DISTINCT FROM 'true'::jsonb) AS order_preserved,
     j.stats ->> 'publication_coverage_status' AS coverage_status,
-    j.stats ->> 'publication_completed_at' AS completed_at,
+    CASE
+      WHEN j.stats ->> 'publication_completed_at' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+        AND pg_input_is_valid(j.stats ->> 'publication_completed_at', 'timestamp with time zone')
+      THEN (j.stats ->> 'publication_completed_at')::timestamptz
+    END AS completed_at,
     j.stats -> 'coverage_errors' AS coverage_errors
   FROM daily_windows d
   JOIN public.sync_jobs j ON j.dedupe_key = 'publication-head:' || to_char(d.publication_day, 'YYYY-MM-DD')
@@ -32,8 +37,7 @@ WITH report_clock AS (
     j.state = 'succeeded'
     AND j.coverage_status = 'COMPLETE_ORDERED_WINDOW'
     AND j.order_preserved
-    AND j.completed_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
-    AND pg_input_is_valid(j.completed_at, 'timestamp with time zone')
+    AND j.completed_at BETWEEN j.created_at AND statement_timestamp()
     AND j.coverage_errors = '0'::jsonb
   ) IS TRUE AS verified_ordered_window
   FROM publication_jobs j

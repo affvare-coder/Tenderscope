@@ -1,4 +1,12 @@
-# Current state — 7 December 2026, 21:04 IST
+# Current state — 8 December 2026, 06:56 IST
+
+## Ordered coverage receipts must fit the job timeline
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) verifies an ordered completion receipt only when its valid timestamp falls between job creation and the report snapshot. The previous checks for a succeeded job, proven order and numeric zero coverage errors still apply. The 30 November receipt passed the tighter check in Project A.
+- At 06:56 IST, the 8 December job held at one completed page and 10 scanned rows after five attempts. The 1–8 December windows remain provisional and their latest recorded failures were network errors. The missed-bid count remains unknown.
+- All 34 read-only PostgreSQL checks, 170 repository tests and the build passed. The fixture covers completion before job creation, after the snapshot and exactly at the snapshot. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows, so its BOQ and pack remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 7 December 2026, 21:04 IST
 
 ## Publication failure reasons identify the failing layer
 

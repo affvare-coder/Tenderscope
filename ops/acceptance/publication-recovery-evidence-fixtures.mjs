@@ -29,6 +29,7 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
 ), fixture_jobs AS (
   SELECT id, 'publication-head:' || to_char(day - id, 'YYYY-MM-DD') AS dedupe_key,
     state, CASE WHEN id IN (13, 14) THEN 0 ELSE 1 END AS attempts, 0 AS failure_streak,
+    (day - id + time '01:00') AT TIME ZONE 'Asia/Kolkata' AS created_at,
     CASE id
       WHEN 9 THEN fixture_clock.at - interval '5 hours'
       WHEN 10 THEN fixture_clock.at + interval '30 minutes'
@@ -52,6 +53,18 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
   FROM fixture_clock CROSS JOIN (VALUES (10), (14)) AS failed(job_id)
 ), actual AS (
 ${reportAt('(SELECT at FROM fixture_clock)')}
+), receipt_time_cases(job_id, completed_at, expected_verified) AS (
+  VALUES
+    (1, '2026-12-03T19:29:59Z', false),
+    (2, '2026-12-05T12:00:01Z', false),
+    (3, '2026-12-05T12:00:00Z', true)
+), receipt_time_jobs AS (
+  SELECT j.id, j.dedupe_key, j.state, j.attempts, j.failure_streak, j.created_at,
+    j.available_at, j.updated_at, j.payload, j.cursor,
+    j.stats || jsonb_build_object('publication_completed_at', c.completed_at) AS stats
+  FROM fixture_jobs j JOIN receipt_time_cases c ON c.job_id = j.id
+), receipt_times AS (
+${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_jobs', 'receipt_time_jobs')}
 ), classification_cases(job_id, error, expected_reason) AS (
   VALUES
     (1, 'TIMEOUT: fixture', 'OFFICIAL_SOURCE_TIMEOUT'),
@@ -117,6 +130,12 @@ ${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
   SELECT a.source_gap_reason IS NOT DISTINCT FROM c.expected_reason
   FROM classification_cases c CROSS JOIN fixture_day
   LEFT JOIN classified_failures a ON a.publication_day = day - c.job_id
+  UNION ALL
+  SELECT a.verified_ordered_window IS NOT DISTINCT FROM c.expected_verified
+    AND a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected_verified
+      THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW' ELSE 'PROVISIONAL_PARTIAL_PROGRESS' END)
+  FROM receipt_time_cases c CROSS JOIN fixture_day
+  LEFT JOIN receipt_times a ON a.publication_day = day - c.job_id
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / (bool_and(passed)::int) AS all_passed FROM checks;
