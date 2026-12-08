@@ -1,4 +1,14 @@
-# Current state — 8 December 2026, 22:05 IST
+# Current state — 9 December 2026, 03:04 IST
+
+## Candidate recovers the existing continuation turn
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) includes `ops/worker-overlays/publication-continuation-turn/dispatcher.sql` for an approved release review. If the first source claim was made by another job type, the existing second source turn can rank a daily continuation that has completed at least one page and been eligible for four hours. The change is confined to ranking within that turn. It adds no worker invocation, and cannot provide a turn when reserved work has already used both source slots.
+- The isolated PostgreSQL replay used the live dispatcher and lane-view definitions. The baseline failed the candidate claim expectations. The candidate passed the full fixture, including six rotation sequences with the four-hour boundary, active backoff and zero pages. Fresh enqueue, page-one retry, expiry, document burst and lease checks also passed. The overlay was idempotent and rejected an unexpected dispatcher revision. Tested digest `c11aa1a137c76e6821bb0bfae79cd9a0`. All 39 read-only SQL evidence checks, 170 repository tests and the build passed.
+- At about 03:04 IST, the 9 December job had four attempts and zero completed pages, with the latest error classified as a network failure. The 8 December job still had two completed pages and 20 rows after 13 attempts. Seven earlier December jobs had been eligible for more than four hours. The 1–9 December windows lack verified receipts. The 30 November window still verifies at 97 pages and 970 rows. Missed bids remain unknown.
+- GEM/2026/B/8353993 still has 11 extracted rows, zero certified rows, a specification pending image review and no distinct ATC listed in its pack evidence. Its BOQ and pack remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+- Production still runs the original dispatcher at digest `1b5ab6b3c8d88261733ddc40706b4390`. To repeat the candidate checks, load the deployed definition into an isolated PostgreSQL database, apply the overlay there, set `tenderscope.fixture_continuation_candidate = 'on'` in the test session and run `ops/test_publication_recovery_turn.sql`. Production application requires interactive approval.
+
+## Prior checkpoint — 8 December 2026, 22:05 IST
 
 ## Exact dispatcher replay confirms the interleaved rotation gap
 
