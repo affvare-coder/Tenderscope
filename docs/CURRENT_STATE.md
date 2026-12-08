@@ -1,4 +1,13 @@
-# Current state — 8 December 2026, 17:37 IST
+# Current state — 8 December 2026, 22:05 IST
+
+## Exact dispatcher replay confirms the interleaved rotation gap
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) extends `ops/test_publication_recovery_turn.sql` with three claim sequences. With no hourly claim, the dispatcher selects the newer publication continuation, then the older one, then discovery. With either a light-head or reconciliation claim first, it selects the newer continuation and then discovery. The older job stays eligible on its saved page. The fixture lets the dispatcher advance its own counters through each sequence.
+- The fixture passed in an isolated PGlite PostgreSQL instance populated with synthetic jobs. It used the live dispatcher definition read at digest `1b5ab6b3c8d88261733ddc40706b4390`, the live document-lane view and isolated copies of the referenced tables. The full dispatcher fixture, all 39 recovery evidence checks, 170 repository tests and the build passed. The replay verifies the ordering behavior. The retained live evidence does not identify the claim sequence responsible for any particular wait.
+- At about 22:05 IST, the 8 December job had advanced to two completed pages and 20 scanned rows after 12 attempts, with page 3 next and retry eligibility at 22:28 IST. The 3 December job received a 14th attempt while retaining page 8. Six December windows had waited more than four hours after becoming eligible, with the 6 December window at about 24 hours. All 1–8 December windows remain provisional with latest network failures. The 30 November window remains verified at 97 pages and 970 rows. The missed-bid count remains unknown.
+- GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. The specification is flagged for image review and there is no distinct buyer ATC in the returned pack evidence. Its BOQ and pack remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 8 December 2026, 17:37 IST
 
 ## Daily continuation rotation can lose its turn
 

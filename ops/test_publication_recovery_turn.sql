@@ -222,4 +222,56 @@ BEGIN
     RAISE EXCEPTION 'First-page retry reservation did not reopen after the hour';
   END IF;
 END $retry$;
+
+-- Reproduce the deployed rotation with and without an interleaved hourly job.
+-- Reset the fixture once per sequence and let actual claims advance the streak.
+DO $interleaved_rotation$
+DECLARE
+  scenario record;
+  expected text;
+  selected jsonb;
+BEGIN
+  FOR scenario IN SELECT * FROM (VALUES
+    (NULL::text, ARRAY['fixture-latest', 'fixture-older', 'fixture-discovery'], false),
+    ('light_head', ARRAY['fixture-hourly', 'fixture-latest', 'fixture-discovery'], true),
+    ('reconciliation_tick', ARRAY['fixture-hourly', 'fixture-latest', 'fixture-discovery'], true)
+  ) AS scenarios(hourly_kind, claims, older_remains_queued)
+  LOOP
+    DELETE FROM pg_temp.sync_jobs;
+    UPDATE pg_temp.sync_state SET state='{"discovery_streak":0}' WHERE key='queue_dispatch';
+    INSERT INTO pg_temp.sync_jobs(run_id, mode, dedupe_key, payload, cursor, created_at, updated_at, available_at)
+    SELECT run.id, run.mode, j.name, jsonb_build_object('kind', j.kind, 'coverage_mode', 'daily_head'),
+      CASE WHEN j.page IS NULL THEN '{}'::jsonb
+        ELSE jsonb_build_object('publication', jsonb_build_object('page', j.page)) END,
+      now() - j.age, now() - j.idle, now() - j.eligible_for
+    FROM pg_temp.sync_runs run
+    CROSS JOIN (VALUES
+      ('fixture-latest', 'publication', 3, interval '16 hours', interval '2 hours', interval '1 hour'),
+      ('fixture-older', 'publication', 12, interval '64 hours', interval '30 hours', interval '29 hours'),
+      ('fixture-discovery', 'discovery', NULL, interval '64 hours', interval '10 hours', interval '1 hour'),
+      ('fixture-hourly', scenario.hourly_kind, NULL, interval '1 hour', interval '5 minutes', interval '0')
+    ) AS j(name, kind, page, age, idle, eligible_for)
+    WHERE j.kind IS NOT NULL;
+
+    FOREACH expected IN ARRAY scenario.claims
+    LOOP
+      selected := pg_temp.claim_sync_job('fixture-interleaved-rotation', 30);
+      IF selected->>'dedupe_key' IS DISTINCT FROM expected THEN
+        RAISE EXCEPTION 'After hourly kind %, expected %, claimed %',
+          scenario.hourly_kind, expected, selected->>'dedupe_key';
+      END IF;
+      UPDATE pg_temp.sync_jobs SET state='succeeded' WHERE id=(selected->>'id')::uuid;
+    END LOOP;
+
+    IF scenario.older_remains_queued AND NOT EXISTS (
+      SELECT 1 FROM pg_temp.sync_jobs
+      WHERE dedupe_key='fixture-older' AND state='queued' AND available_at=now()-interval '29 hours'
+        AND cursor#>>'{publication,page}'='12' AND updated_at=now()-interval '30 hours'
+    ) THEN
+      RAISE EXCEPTION 'Expected the older continuation to remain eligible on page 12 after %',
+        scenario.hourly_kind;
+    END IF;
+    RAISE NOTICE 'Interleaved publication rotation reproduced: %', coalesce(scenario.hourly_kind, 'no hourly claim');
+  END LOOP;
+END $interleaved_rotation$;
 ROLLBACK;
