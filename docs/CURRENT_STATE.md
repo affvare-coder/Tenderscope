@@ -1,4 +1,14 @@
-# Current state — 9 December 2026, 08:00 IST
+# Current state — 9 December 2026, 13:05 IST
+
+## Transport report distinguishes network errors from timeouts
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds per-stage network error and explicit timeout counts to the read-only transport report. It also counts valid HTTP status groups and summarizes bounded invocation elapsed times. The output contains aggregate fields only. Invocation time includes the worker's preceding work, so it cannot establish how long a GeM request alone ran.
+- At about 13:05 IST, all seven diagnostics retained in the six-hour sample recorded `NETWORK_ERROR`: four at session headers and three at listing headers. None recorded a timeout or HTTP status group. Invocation elapsed times were 1.66–8.63 seconds. The sample identifies where the retained calls failed. It cannot establish the upstream cause or represent every attempt.
+- The 9 December job had 13 attempts and zero completed pages. It was in backoff until 13:36 IST after its latest recorded network error. The 8 December job had 15 attempts and held at two completed pages and 20 scanned rows. Seven earlier December jobs had waited more than four hours after eligibility, with 6 December waiting about 39 hours. The 1–9 December windows remain provisional. The 30 November receipt still verifies at 97 pages and 970 rows. The missed-bid count remains unknown.
+- The 15-response transport fixture, 39 recovery SQL checks, 170 repository tests and the build passed. Live Supabase returned the baseline dispatcher with the expected execution permissions. The continuation candidate remains in draft pending interactive release review.
+- GEM/2026/B/8353993 remains provisional with 11 extracted rows, zero certified rows and a specification flagged for image review. The returned pack evidence lists no distinct ATC. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 9 December 2026, 08:00 IST
 
 ## Continuation candidate has a tested rollback and release check
 

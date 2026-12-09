@@ -1,6 +1,7 @@
 -- Recent retained responses matching the publication worker diagnostic format.
 -- Counts describe this sample only. Response retention and omitted diagnostics
 -- limit the sample. Queue progress and ordered coverage come from the job report.
+-- Elapsed time is for the invocation, not a measurement of one request stage.
 WITH recent_responses AS MATERIALIZED (
   SELECT
     created,
@@ -12,7 +13,14 @@ WITH recent_responses AS MATERIALIZED (
     AND octet_length(content) <= 16384
 ), publication_failures AS (
   SELECT created, body #>> '{diagnostic,stage}' AS stage,
-    body #> '{diagnostic,page}' = '1'::jsonb AS page_one
+    body #> '{diagnostic,page}' = '1'::jsonb AS page_one,
+    split_part(body ->> 'error', ':', 1) AS error_code,
+    body #>> '{diagnostic,http_group}' IN ('1xx', '2xx', '3xx', '4xx', '5xx') AS has_http_group,
+    CASE WHEN jsonb_typeof(body #> '{diagnostic,elapsed_ms}') = 'number'
+      AND body #>> '{diagnostic,elapsed_ms}' ~ '^[0-9]+$'
+      AND pg_input_is_valid(body #>> '{diagnostic,elapsed_ms}', 'integer')
+      THEN (body #>> '{diagnostic,elapsed_ms}')::integer
+    END AS invocation_elapsed_ms
   FROM recent_responses
   WHERE body ->> 'status' = 'source_or_worker_failure'
     OR (body ->> 'status' = 'queue_slice_completed'
@@ -23,7 +31,14 @@ SELECT
   count(*) AS diagnostic_responses,
   count(*) FILTER (WHERE page_one) AS page_one_responses,
   min(created) AS first_response_at,
-  max(created) AS last_response_at
+  max(created) AS last_response_at,
+  count(*) FILTER (WHERE error_code = 'NETWORK_ERROR') AS network_error_responses,
+  count(*) FILTER (WHERE error_code = 'TIMEOUT') AS timeout_responses,
+  count(*) FILTER (WHERE error_code IS NULL OR error_code NOT IN ('NETWORK_ERROR', 'TIMEOUT')) AS other_error_responses,
+  count(*) FILTER (WHERE has_http_group) AS responses_with_http_status_group,
+  count(invocation_elapsed_ms) AS responses_with_elapsed_time,
+  min(invocation_elapsed_ms) AS min_invocation_elapsed_ms,
+  max(invocation_elapsed_ms) AS max_invocation_elapsed_ms
 FROM publication_failures
 WHERE stage IN (
   'session_headers', 'session_body', 'session_parse',
