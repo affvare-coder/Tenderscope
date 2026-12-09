@@ -1,4 +1,14 @@
-# Current state — 9 December 2026, 03:04 IST
+# Current state — 9 December 2026, 08:00 IST
+
+## Continuation candidate has a tested rollback and release check
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds `readback.sql` and `rollback.sql` alongside the continuation dispatcher candidate in `ops/worker-overlays/publication-continuation-turn/`. The read-only check reports the dispatcher revision and execution permissions. It returned `BASELINE` in Project A at 08:00 IST with the expected security invoker mode, empty search path and execution privileges.
+- During an interactively approved release, the preflight requires `BASELINE` and `expected_execution_boundary=true`. After applying `dispatcher.sql`, require `CANDIDATE` and the same execution boundary. If the approved release needs reversal, `rollback.sql` restores only the expected candidate definition and rejects unexpected revisions. Verify `BASELINE` and the execution boundary after rollback. Track ordinary worker claims and page progress with the existing read-only reports.
+- In isolated PostgreSQL, apply and rollback preserved permissions and restored the original function byte for byte. The baseline and candidate dispatcher fixtures both passed. The rollback passed on repeat execution, rejected a drifted definition, and preserved a saved cursor, attempt count and retry time. The readback identified a missing function and unexpected execution access. All 170 repository tests and the build passed. Production was unchanged.
+- At about 08:00 IST, the 9 December job had eight attempts and zero completed pages. The 8 December job had 14 attempts and remained at two pages and 20 rows. Seven earlier December jobs had waited more than four hours after eligibility, with the 6 December job waiting about 34 hours. The six-hour retained sample recorded six session-header and three listing-header failures. The 1–9 December windows remain provisional. The 30 November receipt still verifies at 97 pages and 970 rows. The missed-bid count remains unknown.
+- GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. The specification is flagged for image review, and the returned pack evidence lists no distinct ATC. Its BOQ and pack remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 9 December 2026, 03:04 IST
 
 ## Candidate recovers the existing continuation turn
 
