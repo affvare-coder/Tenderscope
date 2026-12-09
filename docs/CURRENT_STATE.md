@@ -1,4 +1,13 @@
-# Current state — 8 December 2026, 09:37 IST
+# Current state — 9 December 2026, 17:57 IST
+
+## BOQ report checks the cited document role and known PDF length
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) requires each reported specification citation to match an available, hash-pinned linked specification or the current parent bid PDF. A BOQ CSV, buyer ATC, or other bid PDF cannot satisfy that check. A citation outside the page count for the exact cached PDF version leaves that certification unmatched. Missing page-count metadata supplies no corroboration and the final certification gates still apply.
+- Live Project A contains historical certification records for both supported citation paths. Neither historical pack currently returns certified rows. For GEM/2026/B/8353993, all three pack views still return 11 extracted rows and zero certified rows. Its linked specification has one cached page flagged for image review. For GEM/2026/B/8346659, all three pack views return zero item and certified rows with no verified denominator. The listed ATC and specification still have no available hash-pinned copy. Both packs remain provisional.
+- At about 17:57 IST, the 9 December job had 16 attempts and zero completed pages. The 8 December job had 17 attempts and held at two pages and 20 scanned rows. The 6 December job made a 20th attempt and remained at page 12. The 1–9 December publication windows lack verified receipts. The 30 November window verifies at 97 pages and 970 rows. The missed-bid count remains unknown. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- All 35 read-only PostgreSQL cases, 171 repository tests and the build passed. Fixtures include the last page of the current PDF, an out-of-range citation, stale cached page counts and both supported document roles. The change is limited to the read-only report.
+
+## Prior checkpoint — 8 December 2026, 09:37 IST
 
 ## BOQ readiness shows cached attachment pages flagged for visual review
 

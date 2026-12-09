@@ -7,7 +7,7 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
   process.exitCode = 2;
 } else {
   process.stdout.write(`WITH target AS (
-  SELECT id, bid_number
+  SELECT id, bid_number, source_url
   FROM public.tenders
   WHERE bid_number = '${bidNumber}'
 ), sources AS (
@@ -66,14 +66,18 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
       WHERE item -> 'is_current' IS DISTINCT FROM 'false'::jsonb
     ), cached_reviews AS (
       SELECT review ->> 'kind' AS kind, review ->> 'url' AS url, review ->> 'sha' AS sha256,
-        review -> 'checked_pages' AS pages
+        CASE WHEN jsonb_typeof(review -> 'checked_pages') = 'array'
+          THEN NULLIF(review -> 'checked_pages', '[]'::jsonb) END AS pages,
+        CASE WHEN jsonb_typeof(review -> 'pages') = 'number'
+          AND review ->> 'pages' ~ '^[1-9][0-9]*$'
+          AND pg_input_is_valid(review ->> 'pages', 'integer')
+          THEN (review ->> 'pages')::integer END AS page_count
       FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.data) = 'array' THEN r.data END) AS entries(review)
-      WHERE CASE WHEN jsonb_typeof(review -> 'checked_pages') = 'array'
-        THEN jsonb_array_length(review -> 'checked_pages') > 0 ELSE false END
     ), cached_attachments AS (
       SELECT d.kind, bool_or(c.pages @? '$[*] ? (@.needs_image_review == true)') AS needs_image_review
       FROM available_documents d
       JOIN cached_reviews c USING (kind, url, sha256)
+      WHERE c.pages IS NOT NULL
       GROUP BY d.kind, d.url, d.sha256
     )
     SELECT EXISTS (
@@ -91,13 +95,23 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
       AND jsonb_typeof(s.data -> 'certified_rows') = 'array' THEN (
       SELECT count(DISTINCT cert ->> 'key')
       FROM jsonb_array_elements(s.data -> 'certified_rows') AS entries(cert)
+      CROSS JOIN LATERAL (
+        SELECT CASE WHEN jsonb_typeof(cert -> 'spec_page') = 'number'
+          AND cert ->> 'spec_page' ~ '^[1-9][0-9]*$'
+          AND pg_input_is_valid(cert ->> 'spec_page', 'integer')
+          THEN (cert ->> 'spec_page')::integer END AS page_number
+      ) AS citation
       WHERE NULLIF(btrim(cert ->> 'key'), '') IS NOT NULL
-        AND jsonb_typeof(cert -> 'spec_page') = 'number'
-        AND cert ->> 'spec_page' ~ '^[1-9][0-9]*$'
-        AND pg_input_is_valid(cert ->> 'spec_page', 'integer')
+        AND citation.page_number IS NOT NULL
         AND EXISTS (
           SELECT 1 FROM available_documents d
-          WHERE d.url = cert ->> 'spec_url' AND d.sha256 = cert ->> 'spec_sha'
+          WHERE (d.kind = 'specification' OR (d.kind = 'bid' AND d.url = t.source_url))
+            AND d.url = cert ->> 'spec_url' AND d.sha256 = cert ->> 'spec_sha'
+            AND NOT EXISTS (
+              SELECT 1 FROM cached_reviews c
+              WHERE c.kind = d.kind AND c.url = d.url AND c.sha256 = d.sha256
+                AND c.page_count < citation.page_number
+            )
         )
         AND (
           SELECT count(*) = 1 AND bool_and(i.url = cert ->> 'url' AND i.sha256 = cert ->> 'sha')

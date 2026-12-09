@@ -47,7 +47,7 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
   SELECT jsonb_build_object('items', jsonb_build_array(
     item || '{"item_key":"1"}'::jsonb, item || '{"item_key":"2"}'::jsonb), 'certified_rows', '[]'::jsonb,
     'documents', jsonb_build_array(jsonb_build_object('availability', 'available',
-      'official_url', 'https://bidplus.gem.gov.in/fixture-boq.csv', 'content_hash', repeat('a', 64)))) AS data,
+      'kind', 'boq', 'official_url', 'https://bidplus.gem.gov.in/fixture-boq.csv', 'content_hash', repeat('a', 64)))) AS data,
     jsonb_build_object('count', 2, 'verified', true, 'source_hash', repeat('a', 64),
       'source_url', 'https://bidplus.gem.gov.in/fixture-boq.csv') AS expected
   FROM (SELECT jsonb_build_object('source_url', 'https://bidplus.gem.gov.in/fixture-boq.csv',
@@ -72,8 +72,28 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     ('orphan certification', jsonb_build_array(first, second || '{"key":"9"}'::jsonb), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1),
     ('stale specification', jsonb_build_array(first, second || jsonb_build_object('spec_sha', repeat('c', 64))), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1),
     ('wrong row hash', jsonb_build_array(first, second || jsonb_build_object('sha', repeat('c', 64))), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1),
-    ('invalid specification page', jsonb_build_array(first, second || '{"spec_page":0}'::jsonb), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1)
+    ('invalid specification page', jsonb_build_array(first, second || '{"spec_page":0}'::jsonb), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1),
+    ('overflowing specification page', jsonb_build_array(first, second || '{"spec_page":2147483648}'::jsonb), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1),
+    ('last page of current PDF', jsonb_build_array(first, second || '{"spec_page":2}'::jsonb), 'CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED', 2),
+    ('beyond current PDF', jsonb_build_array(first, second || '{"spec_page":3}'::jsonb), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1),
+    ('citing BOQ as specification', jsonb_build_array(first, second || jsonb_build_object('spec_url', second->'url', 'spec_sha', second->'sha')), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1)
   ) AS scenarios(name, certifications, scope, matched)
+  UNION ALL
+  SELECT name, jsonb_set(data, '{documents,1,kind}', to_jsonb(kind))
+    || jsonb_build_object('certified_rows', jsonb_build_array(first, second)), scope, matched
+  FROM cited_rows CROSS JOIN (VALUES
+    ('citing buyer ATC as specification', 'atc', 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 0),
+    ('citing parent bid PDF', 'bid', 'CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED', 2)
+  ) AS roles(name,kind,scope,matched)
+  UNION ALL
+  SELECT 'citing non-parent bid PDF',
+    jsonb_set(data, '{documents,1}', (data #> '{documents,1}') ||
+      '{"kind":"bid","official_url":"https://bidplus.gem.gov.in/fixture-other-bid.pdf"}'::jsonb)
+      || jsonb_build_object('certified_rows', jsonb_build_array(
+        first || '{"spec_url":"https://bidplus.gem.gov.in/fixture-other-bid.pdf"}'::jsonb,
+        second || '{"spec_url":"https://bidplus.gem.gov.in/fixture-other-bid.pdf"}'::jsonb)),
+    'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 0
+  FROM cited_rows
 ), sources AS (
   SELECT 1 AS id, name AS source_kind,
     CASE WHEN patch = 'null'::jsonb THEN NULL
@@ -96,13 +116,16 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
   UNION ALL
   SELECT 1, name, data FROM citation_cases
 ), target AS (
-  SELECT 1 AS id, 'GEM/2026/B/1'::text AS bid_number
+  SELECT 1 AS id, 'GEM/2026/B/1'::text AS bid_number,
+    'https://bidplus.gem.gov.in/fixture-spec.pdf'::text AS source_url
 ), representation AS (
   SELECT 1 AS id, jsonb_build_array(
     jsonb_build_object('kind', 'specification', 'url', 'https://bidplus.gem.gov.in/fixture-spec.pdf',
       'sha', repeat('c', 64), 'checked_pages', '[{"page":1,"needs_image_review":true}]'::jsonb),
     jsonb_build_object('kind', 'specification', 'url', 'https://bidplus.gem.gov.in/fixture-spec.pdf',
-      'sha', repeat('e', 64), 'checked_pages', '[{"page":1,"needs_image_review":true}]'::jsonb),
+      'sha', repeat('e', 64), 'pages', 1, 'checked_pages', '[{"page":1,"needs_image_review":true}]'::jsonb),
+    jsonb_build_object('kind', 'specification', 'url', 'https://bidplus.gem.gov.in/fixture-spec.pdf',
+      'sha', repeat('b', 64), 'pages', 2, 'checked_pages', '[]'::jsonb),
     jsonb_build_object('kind', 'atc', 'url', 'https://bidplus.gem.gov.in/fixture-atc.pdf',
       'sha', repeat('b', 64), 'checked_pages', '[{"page":1,"needs_image_review":true}]'::jsonb)
   ) AS data
