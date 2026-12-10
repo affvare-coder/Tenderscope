@@ -18,6 +18,8 @@ WITH report_clock AS (
     j.created_at,
     j.available_at,
     j.updated_at,
+    j.payload ->> 'coverage_mode' = 'daily_head'
+      AND j.stats ->> 'publication_pages' ~ '^[1-9][0-9]*$' AS has_candidate_progress,
     parsed.next_page,
     CASE WHEN raw.pages IS NULL THEN 0 ELSE parsed.completed_pages END AS completed_pages,
     CASE WHEN raw.scanned IS NULL THEN 0 ELSE parsed.records_scanned END AS records_scanned,
@@ -58,6 +60,13 @@ WITH report_clock AS (
     AND j.counters_valid AND j.completed_pages > 0 AND j.records_scanned > 0
   ) IS TRUE AS verified_ordered_window
   FROM publication_jobs j
+), overdue_continuations AS (
+  -- Rank the retained daily jobs for the candidate's conditional second turn.
+  -- Other worker lanes and current dispatcher state still govern actual claims.
+  SELECT id, rank() OVER (ORDER BY updated_at ASC, created_at DESC) AS candidate_continuation_rank
+  FROM publication_jobs
+  WHERE state = 'queued' AND has_candidate_progress
+    AND available_at <= statement_timestamp() - interval '4 hours'
 ), latest_failure AS (
   SELECT DISTINCT ON (f.job_id)
     f.job_id,
@@ -121,9 +130,11 @@ SELECT
       THEN greatest(0, extract(epoch FROM statement_timestamp() - j.available_at))::bigint
     ELSE NULL
   END AS eligible_wait_seconds,
+  overdue.candidate_continuation_rank,
   j.updated_at
 FROM daily_windows d
 LEFT JOIN classified_jobs j ON j.publication_day = d.publication_day
+LEFT JOIN overdue_continuations overdue ON overdue.id = j.id
 LEFT JOIN latest_failure f ON f.job_id = j.id
 WHERE d.enqueue_due OR j.id IS NOT NULL
 ORDER BY d.publication_day DESC;

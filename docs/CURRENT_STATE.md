@@ -1,4 +1,13 @@
-# Current state — 9 December 2026, 13:05 IST
+# Current state — 11 December 2026, 00:01 IST
+
+## Release evidence ranks overdue daily continuations
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds `candidate_continuation_rank` to the read-only recovery report. It ranks queued daily continuations that meet the proposed four-hour wait and saved-progress predicates, among retained days in the 15-day report. The rank applies only when the candidate's second source turn is available. Actual claims still depend on worker state and earlier reservations. Queue rank does not verify source coverage.
+- At 00:00 IST, nine retained jobs ranked. The 3 December job ranked first after about 54 hours of eligibility, with 14 attempts, seven pages complete and page 8 next. The 10 December job had 13 attempts and one completed page, with page 2 in backoff. The 9 December job reached two completed pages and 20 rows after 21 attempts. The 1–10 December windows lack verified receipts. The 30 November window still verifies at 97 pages and 970 rows. The missed-bid count remains unknown.
+- The latest six-hour transport sample contained six network errors, split evenly across the session and listing header phases. Project A readback still showed the baseline dispatcher with its expected execution permissions. The continuation candidate awaits interactive release approval.
+- All 48 read-only PostgreSQL cases, 170 repository tests and the build passed. Ranking fixtures cover the exact four-hour boundary, backoff, running jobs, other modes, zero pages and ordering ties on the last job update. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks available hash-pinned ATC and specification copies. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 9 December 2026, 13:05 IST
 
 ## Transport report distinguishes network errors from timeouts
 

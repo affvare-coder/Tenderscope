@@ -106,6 +106,25 @@ ${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_failures', 'classi
 ${reportAt("(SELECT at - interval '16 hours 31 minutes' FROM fixture_clock)")}
 ), at_enqueue AS (
 ${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
+), candidate_cases(job_id, state, mode, saved_pages, eligible_for, idle_for, expected_rank) AS (
+  VALUES
+    (1, 'queued', 'daily_head', '2'::jsonb, interval '4 hours', interval '6 hours', 1::bigint),
+    (2, 'queued', 'daily_head', '3', interval '8 hours', interval '5 hours', 2),
+    (3, 'queued', 'daily_head', '1', interval '10 hours', interval '5 hours', 3),
+    (4, 'queued', 'daily_head', '2', interval '3 hours 59 minutes 59 seconds', interval '6 hours', NULL),
+    (5, 'queued', 'daily_head', '0', interval '5 hours', interval '6 hours', NULL),
+    (6, 'queued', 'daily_head', '2', interval '-30 minutes', interval '6 hours', NULL),
+    (7, 'running', 'daily_head', '2', interval '10 hours', interval '6 hours', NULL),
+    (8, 'queued', 'other', '2', interval '10 hours', interval '6 hours', NULL),
+    (9, 'queued', 'daily_head', '"2"', interval '4 hours', interval '4 hours', 4)
+), candidate_jobs AS (
+  SELECT j.id, j.dedupe_key, c.state, j.attempts, j.failure_streak, j.created_at,
+    clock.at - c.eligible_for AS available_at, clock.at - c.idle_for AS updated_at,
+    j.payload || jsonb_build_object('coverage_mode', c.mode) AS payload, j.cursor,
+    j.stats || jsonb_build_object('publication_pages', c.saved_pages) AS stats
+  FROM fixture_jobs j JOIN candidate_cases c ON c.job_id = j.id CROSS JOIN fixture_clock clock
+), candidate_report AS (
+${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_jobs', 'candidate_jobs')}
 ), checks AS (
   SELECT (a.verified_ordered_window IS NOT DISTINCT FROM c.expected AND
     a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
@@ -158,6 +177,12 @@ ${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
     AND a.evidence_scope IS NOT DISTINCT FROM c.expected_scope
   FROM counter_cases c CROSS JOIN fixture_day
   LEFT JOIN counter_reports a ON a.publication_day = day - c.job_id
+  UNION ALL
+  SELECT a.candidate_continuation_rank IS NOT DISTINCT FROM c.expected_rank
+    AND NOT a.verified_ordered_window
+    AND (c.job_id <> 9 OR a.evidence_scope = 'PROVISIONAL_INVALID_PROGRESS_COUNTERS')
+  FROM candidate_cases c CROSS JOIN fixture_day
+  LEFT JOIN candidate_report a ON a.publication_day = day - c.job_id
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / (bool_and(passed)::int) AS all_passed FROM checks;
