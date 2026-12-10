@@ -3,7 +3,7 @@
 import {readFileSync} from 'node:fs';
 const sql = readFileSync(new URL('./publication-recovery-evidence.sql', import.meta.url), 'utf8');
 const report = sql.trim().replace(/;$/, '')
-  .replace('public.sync_jobs', 'fixture_jobs')
+  .replaceAll('public.sync_jobs', 'fixture_jobs')
   .replace('public.sync_job_failures', 'fixture_failures');
 const reportAt = expression => report.replaceAll('statement_timestamp()', expression);
 process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
@@ -64,7 +64,7 @@ ${reportAt('(SELECT at FROM fixture_clock)')}
     j.stats || jsonb_build_object('publication_completed_at', c.completed_at) AS stats
   FROM fixture_jobs j JOIN receipt_time_cases c ON c.job_id = j.id
 ), receipt_times AS (
-${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_jobs', 'receipt_time_jobs')}
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'receipt_time_jobs')}
 ), counter_cases(job_id, stat_patch, patched_cursor, expected_pages, expected_scanned, expected_page, expected_scope) AS (
   VALUES
     (1, '{"publication_pages":"2"}'::jsonb, '{}'::jsonb, NULL::int, 20, NULL::int, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
@@ -78,7 +78,7 @@ ${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_jobs', 'receipt_ti
     j.stats || '{"coverage_errors":0,"publication_completed_at":"2026-12-05T08:00:00Z"}'::jsonb || c.stat_patch AS stats
   FROM fixture_jobs j JOIN counter_cases c ON c.job_id = j.id
 ), counter_reports AS (
-${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_jobs', 'counter_jobs')}
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'counter_jobs')}
 ), classification_cases(job_id, error, expected_reason) AS (
   VALUES
     (1, 'TIMEOUT: fixture', 'OFFICIAL_SOURCE_TIMEOUT'),
@@ -108,23 +108,30 @@ ${reportAt("(SELECT at - interval '16 hours 31 minutes' FROM fixture_clock)")}
 ${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
 ), candidate_cases(job_id, state, mode, saved_pages, eligible_for, idle_for, expected_rank) AS (
   VALUES
-    (1, 'queued', 'daily_head', '2'::jsonb, interval '4 hours', interval '6 hours', 1::bigint),
-    (2, 'queued', 'daily_head', '3', interval '8 hours', interval '5 hours', 2),
-    (3, 'queued', 'daily_head', '1', interval '10 hours', interval '5 hours', 3),
+    (1, 'queued', 'daily_head', '2'::jsonb, interval '4 hours', interval '6 hours', 2::bigint),
+    (2, 'queued', 'daily_head', '3', interval '8 hours', interval '5 hours', 3),
+    (3, 'queued', 'daily_head', '1', interval '10 hours', interval '5 hours', 4),
     (4, 'queued', 'daily_head', '2', interval '3 hours 59 minutes 59 seconds', interval '6 hours', NULL),
     (5, 'queued', 'daily_head', '0', interval '5 hours', interval '6 hours', NULL),
     (6, 'queued', 'daily_head', '2', interval '-30 minutes', interval '6 hours', NULL),
     (7, 'running', 'daily_head', '2', interval '10 hours', interval '6 hours', NULL),
     (8, 'queued', 'other', '2', interval '10 hours', interval '6 hours', NULL),
-    (9, 'queued', 'daily_head', '"2"', interval '4 hours', interval '4 hours', 4)
+    (9, 'queued', 'daily_head', '"2"', interval '4 hours', interval '4 hours', 5)
 ), candidate_jobs AS (
   SELECT j.id, j.dedupe_key, c.state, j.attempts, j.failure_streak, j.created_at,
     clock.at - c.eligible_for AS available_at, clock.at - c.idle_for AS updated_at,
     j.payload || jsonb_build_object('coverage_mode', c.mode) AS payload, j.cursor,
     j.stats || jsonb_build_object('publication_pages', c.saved_pages) AS stats
   FROM fixture_jobs j JOIN candidate_cases c ON c.job_id = j.id CROSS JOIN fixture_clock clock
+  UNION ALL
+  SELECT 20, 'publication-head:' || to_char(day - 20, 'YYYY-MM-DD'), 'queued', 9, 1,
+    (day - 20 + time '01:00') AT TIME ZONE 'Asia/Kolkata',
+    at - interval '6 hours', at - interval '7 hours',
+    '{"kind":"publication","coverage_mode":"daily_head"}'::jsonb,
+    '{"publication":{"page":8}}'::jsonb, '{"publication_pages":7,"records_scanned":70}'::jsonb
+  FROM fixture_clock CROSS JOIN fixture_day
 ), candidate_report AS (
-${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_jobs', 'candidate_jobs')}
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candidate_jobs')}
 ), checks AS (
   SELECT (a.verified_ordered_window IS NOT DISTINCT FROM c.expected AND
     a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
@@ -183,6 +190,8 @@ ${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_jobs', 'candidate_
     AND (c.job_id <> 9 OR a.evidence_scope = 'PROVISIONAL_INVALID_PROGRESS_COUNTERS')
   FROM candidate_cases c CROSS JOIN fixture_day
   LEFT JOIN candidate_report a ON a.publication_day = day - c.job_id
+  UNION ALL
+  SELECT count(*) = 0 FROM candidate_report CROSS JOIN fixture_day WHERE publication_day = day - 20
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / (bool_and(passed)::int) AS all_passed FROM checks;

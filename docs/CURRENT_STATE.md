@@ -1,4 +1,13 @@
-# Current state — 11 December 2026, 00:01 IST
+# Current state — 11 December 2026, 04:58 IST
+
+## Continuation rank includes older jobs outside the report window
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) now computes the conditional dispatcher rank across all eligible daily continuations. The report still displays up to 15 days. Previously, the display window also limited the rank calculation and hid older jobs competing for the same turn.
+- Project A had 14 qualifying jobs, including three outside the display window. The 3 December job still ranked first after about 59 hours of eligibility, with page 8 next. Jobs for 12 and 13 November took ranks 2 and 3. The displayed 6 December job ranked fourth. The rank applies only if the proposed second source turn is available. Live readback still showed the baseline dispatcher. Production release awaits interactive approval.
+- The 11 December job had one completed page and 10 scanned rows after four attempts. The 1–11 December windows lack verified receipts. The 30 November window still verifies at 97 pages and 970 rows. The missed-bid count remains unknown. Five retained publication diagnostics in the six-hour sample reported network errors at listing headers.
+- All 49 read-only PostgreSQL cases, 170 repository tests and the build passed. The fixture confirms an out-of-window continuation affects rank without appearing in the displayed rows. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified row count and hash-pinned ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 11 December 2026, 00:01 IST
 
 ## Release evidence ranks overdue daily continuations
 

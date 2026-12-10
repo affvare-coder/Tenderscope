@@ -18,8 +18,6 @@ WITH report_clock AS (
     j.created_at,
     j.available_at,
     j.updated_at,
-    j.payload ->> 'coverage_mode' = 'daily_head'
-      AND j.stats ->> 'publication_pages' ~ '^[1-9][0-9]*$' AS has_candidate_progress,
     parsed.next_page,
     CASE WHEN raw.pages IS NULL THEN 0 ELSE parsed.completed_pages END AS completed_pages,
     CASE WHEN raw.scanned IS NULL THEN 0 ELSE parsed.records_scanned END AS records_scanned,
@@ -61,12 +59,15 @@ WITH report_clock AS (
   ) IS TRUE AS verified_ordered_window
   FROM publication_jobs j
 ), overdue_continuations AS (
-  -- Rank the retained daily jobs for the candidate's conditional second turn.
-  -- Other worker lanes and current dispatcher state still govern actual claims.
-  SELECT id, rank() OVER (ORDER BY updated_at ASC, created_at DESC) AS candidate_continuation_rank
-  FROM publication_jobs
-  WHERE state = 'queued' AND has_candidate_progress
-    AND available_at <= statement_timestamp() - interval '4 hours'
+  -- Rank all eligible jobs for the candidate's conditional second turn. The
+  -- date window limits display only. Other lanes and state govern actual claims.
+  SELECT j.id, rank() OVER (ORDER BY j.updated_at ASC, j.created_at DESC) AS candidate_continuation_rank
+  FROM public.sync_jobs j
+  WHERE j.state = 'queued'
+    AND j.payload ->> 'kind' = 'publication'
+    AND j.payload ->> 'coverage_mode' = 'daily_head'
+    AND j.stats ->> 'publication_pages' ~ '^[1-9][0-9]*$'
+    AND j.available_at <= statement_timestamp() - interval '4 hours'
 ), latest_failure AS (
   SELECT DISTINCT ON (f.job_id)
     f.job_id,
