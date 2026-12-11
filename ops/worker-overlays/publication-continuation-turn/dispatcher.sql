@@ -12,7 +12,9 @@ DECLARE
  case when streak=1 and payload->>'kind'='publication'
       and (qs->>'last_claimed_publication_id' is not null
            or (payload->>'coverage_mode'='daily_head'
+               and jsonb_typeof(sj.stats->'publication_pages')='number'
                and sj.stats->>'publication_pages' ~ '^[1-9][0-9]*$'
+               and pg_input_is_valid(sj.stats->>'publication_pages','integer')
                and sj.available_at<=now()-interval '4 hours'))
       then sj.updated_at end asc nulls last,$new$;
 BEGIN

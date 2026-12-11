@@ -13,7 +13,7 @@ WITH dispatcher AS (
 SELECT statement_timestamp() AS checked_at,
   CASE dispatcher.digest
     WHEN '1b5ab6b3c8d88261733ddc40706b4390' THEN 'BASELINE'
-    WHEN 'c11aa1a137c76e6821bb0bfae79cd9a0' THEN 'CANDIDATE'
+    WHEN '1d6c94785b1e698c0b64ac3ec9353dba' THEN 'CANDIDATE'
     ELSE CASE WHEN dispatcher.digest IS NULL THEN 'MISSING' ELSE 'UNEXPECTED_REVISION' END
   END AS dispatcher_revision,
   dispatcher.*,

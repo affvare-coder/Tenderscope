@@ -116,7 +116,9 @@ ${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
     (6, 'queued', 'daily_head', '2', interval '-30 minutes', interval '6 hours', NULL),
     (7, 'running', 'daily_head', '2', interval '10 hours', interval '6 hours', NULL),
     (8, 'queued', 'other', '2', interval '10 hours', interval '6 hours', NULL),
-    (9, 'queued', 'daily_head', '"2"', interval '4 hours', interval '4 hours', 5)
+    (9, 'queued', 'daily_head', '"2"', interval '4 hours', interval '4 hours', NULL),
+    (10, 'queued', 'daily_head', '2147483648', interval '4 hours', interval '4 hours', NULL),
+    (11, 'queued', 'daily_head', '1.5', interval '4 hours', interval '4 hours', NULL)
 ), candidate_jobs AS (
   SELECT j.id, j.dedupe_key, c.state, j.attempts, j.failure_streak, j.created_at,
     clock.at - c.eligible_for AS available_at, clock.at - c.idle_for AS updated_at,
@@ -187,7 +189,7 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candida
   UNION ALL
   SELECT a.candidate_continuation_rank IS NOT DISTINCT FROM c.expected_rank
     AND NOT a.verified_ordered_window
-    AND (c.job_id <> 9 OR a.evidence_scope = 'PROVISIONAL_INVALID_PROGRESS_COUNTERS')
+    AND (c.job_id NOT IN (9, 10, 11) OR a.evidence_scope = 'PROVISIONAL_INVALID_PROGRESS_COUNTERS')
   FROM candidate_cases c CROSS JOIN fixture_day
   LEFT JOIN candidate_report a ON a.publication_day = day - c.job_id
   UNION ALL

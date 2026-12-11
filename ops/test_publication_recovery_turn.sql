@@ -234,13 +234,16 @@ DECLARE
   candidate boolean := current_setting('tenderscope.fixture_continuation_candidate', true) IS NOT DISTINCT FROM 'on';
 BEGIN
   FOR scenario IN SELECT * FROM (VALUES
-    ('uninterrupted', NULL::text, interval '29 hours', 11, true),
-    ('light head', 'light_head', interval '29 hours', 11, candidate),
-    ('reconciliation at threshold', 'reconciliation_tick', interval '4 hours', 11, candidate),
-    ('below threshold', 'light_head', interval '3 hours 59 minutes 59 seconds', 11, false),
-    ('in backoff', 'light_head', interval '-30 minutes', 11, false),
-    ('no completed page', 'light_head', interval '29 hours', 0, false)
-  ) AS scenarios(name, hourly_kind, older_eligible_for, older_pages, expect_older)
+    ('uninterrupted', NULL::text, interval '29 hours', 11, NULL::jsonb, true),
+    ('light head', 'light_head', interval '29 hours', 11, NULL, candidate),
+    ('reconciliation at threshold', 'reconciliation_tick', interval '4 hours', 11, NULL, candidate),
+    ('below threshold', 'light_head', interval '3 hours 59 minutes 59 seconds', 11, NULL, false),
+    ('in backoff', 'light_head', interval '-30 minutes', 11, NULL, false),
+    ('no completed page', 'light_head', interval '29 hours', 0, NULL, false),
+    ('string page count', 'light_head', interval '29 hours', 11, '"11"', false),
+    ('overflowing page count', 'light_head', interval '29 hours', 11, '2147483648', false),
+    ('fractional page count', 'light_head', interval '29 hours', 11, '1.5', false)
+  ) AS scenarios(name, hourly_kind, older_eligible_for, older_pages, page_count_override, expect_older)
   LOOP
     DELETE FROM pg_temp.sync_jobs;
     UPDATE pg_temp.sync_state SET state='{"discovery_streak":0}' WHERE key='queue_dispatch';
@@ -248,7 +251,10 @@ BEGIN
     SELECT run.id, run.mode, j.name, jsonb_build_object('kind', j.kind, 'coverage_mode', 'daily_head'),
       CASE WHEN j.pages IS NULL THEN '{}'::jsonb
         ELSE jsonb_build_object('publication', jsonb_build_object('page', j.pages + 1)) END,
-      CASE WHEN j.pages IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('publication_pages', j.pages) END,
+      CASE WHEN j.name = 'fixture-older' AND scenario.page_count_override IS NOT NULL
+        THEN jsonb_build_object('publication_pages', scenario.page_count_override)
+        WHEN j.pages IS NULL THEN '{}'::jsonb
+        ELSE jsonb_build_object('publication_pages', j.pages) END,
       now() - j.age, now() - j.idle, now() - j.eligible_for
     FROM pg_temp.sync_runs run
     CROSS JOIN (VALUES

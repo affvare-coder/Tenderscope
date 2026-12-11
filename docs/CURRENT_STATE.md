@@ -1,4 +1,13 @@
-# Current state — 11 December 2026, 04:58 IST
+# Current state — 11 December 2026, 15:05 IST
+
+## Continuation priority requires a valid saved page count
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) requires a positive PostgreSQL integer stored as a JSON number before a daily scan can receive the candidate's overdue continuation priority. The recovery report uses the same rule. String, fractional and out-of-range values remain provisional and are excluded from this priority path. The guarded readback and rollback now recognize candidate digest `1d6c94785b1e698c0b64ac3ec9353dba`.
+- The isolated dispatcher fixture caught the prior candidate ranking a string count. The amended candidate and rollback passed isolated replay. All 51 read-only PostgreSQL checks, 170 repository tests and the build passed. The 14 currently qualifying live jobs had valid page counters, so this change did not alter their report ranks.
+- At 15:05 IST the 11 December job had 10 attempts and one completed page, with page 2 next. The 1–11 December windows lack verified coverage. The 30 November receipt still verifies at 97 pages and 970 rows. The missed-bid count remains unknown. The latest retained six-hour sample held four network failures, two at session headers and two at listing headers.
+- Live Supabase still runs the baseline dispatcher with its expected permissions. The candidate awaits interactive release approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows, and GEM/2026/B/8346659 still lacks a verified BOQ row count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 11 December 2026, 04:58 IST
 
 ## Continuation rank includes older jobs outside the report window
 

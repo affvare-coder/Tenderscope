@@ -66,7 +66,9 @@ WITH report_clock AS (
   WHERE j.state = 'queued'
     AND j.payload ->> 'kind' = 'publication'
     AND j.payload ->> 'coverage_mode' = 'daily_head'
+    AND jsonb_typeof(j.stats -> 'publication_pages') = 'number'
     AND j.stats ->> 'publication_pages' ~ '^[1-9][0-9]*$'
+    AND pg_input_is_valid(j.stats ->> 'publication_pages', 'integer')
     AND j.available_at <= statement_timestamp() - interval '4 hours'
 ), latest_failure AS (
   SELECT DISTINCT ON (f.job_id)
