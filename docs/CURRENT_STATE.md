@@ -1,4 +1,83 @@
-# Current state — 5 December 2026, 16:02 IST
+# Current state — 11 December 2026, 10:02 IST
+
+## BOQ evidence checks complete cached text review page by page
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) counts complete cached text reviews separately for ATC and specification attachments. The count requires the exact available document version, a complete and unlimited scan, all page numbers present once and in range, and an explicit clear image-review flag on every page. This is a report on cached parser evidence. BOQ content, amendments and pack sign-off retain their independent gates.
+- GEM/2026/B/8353993 has a completed cached scan of the one-page specification, but the page is flagged for image review. All three pack views show zero complete cached specification text reviews and zero certified rows out of 11 extracted rows. GEM/2026/B/8346659 still lacks a verified denominator and hash-pinned copies of the listed ATC and specification. Direct official attachment retrieval could not be verified. Both packs remain provisional.
+- At about 10:02 IST the 11 December GeM job had eight attempts and one completed page. The 3 December job had a 15th attempt and stayed on page 8. The 1–11 December windows remain provisional, and the 30 November window is verified at 97 pages and 970 rows. Missed bids remain unknown. Live readback showed the baseline dispatcher. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- All 43 read-only PostgreSQL checks, 171 repository tests and the build passed. Fixtures cover complete text evidence, image review, missing or duplicate pages, out-of-range pages, missing flags and limited scans.
+
+## Prior checkpoint — 9 December 2026, 17:57 IST
+
+## BOQ report checks the cited document role and known PDF length
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) requires each reported specification citation to match an available, hash-pinned linked specification or the current parent bid PDF. A BOQ CSV, buyer ATC, or other bid PDF cannot satisfy that check. A citation outside the page count for the exact cached PDF version leaves that certification unmatched. Missing page-count metadata supplies no corroboration and the final certification gates still apply.
+- Live Project A contains historical certification records for both supported citation paths. Neither historical pack currently returns certified rows. For GEM/2026/B/8353993, all three pack views still return 11 extracted rows and zero certified rows. Its linked specification has one cached page flagged for image review. For GEM/2026/B/8346659, all three pack views return zero item and certified rows with no verified denominator. The listed ATC and specification still have no available hash-pinned copy. Both packs remain provisional.
+- At about 17:57 IST, the 9 December job had 16 attempts and zero completed pages. The 8 December job had 17 attempts and held at two pages and 20 scanned rows. The 6 December job made a 20th attempt and remained at page 12. The 1–9 December publication windows lack verified receipts. The 30 November window verifies at 97 pages and 970 rows. The missed-bid count remains unknown. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- All 35 read-only PostgreSQL cases, 171 repository tests and the build passed. Fixtures include the last page of the current PDF, an out-of-range citation, stale cached page counts and both supported document roles. The change is limited to the read-only report.
+
+## Prior checkpoint — 8 December 2026, 09:37 IST
+
+## BOQ readiness shows cached attachment pages flagged for visual review
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) reports how many available ATC and specification attachments have cached pages and how many carry an image-review flag. The report matches document kind, URL and SHA-256 against the existing representation-source view and returns counts. The flags describe cached evidence. The certification checks still apply.
+- For GEM/2026/B/8353993, all three live pack views show a hash-matched specification with one cached page flagged for image review. The cache has zero specification rows, and the pack has 11 extracted BOQ rows and zero certified rows. For GEM/2026/B/8346659, neither the listed ATC nor the specification has an available hash-pinned copy or matching cached pages. Fresh official retrieval was unavailable in this check. Both packs remain provisional.
+- At 09:37 IST the 8 December job held at one completed page and 10 scanned rows after seven attempts. The 4 and 5 December jobs each recorded another attempt without advancing. The 1–8 December jobs still lack ordered completion receipts. The missed-bid count remains unknown. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- All 28 read-only PostgreSQL checks, 171 repository tests and the build passed. Fixtures cover matching cached pages, a different hash at the same URL and cached pages for an unavailable attachment.
+
+## Prior checkpoint — 8 December 2026, 01:57 IST
+
+## Reported BOQ certifications require current row and specification citations
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) compares reported certifications with unique current BOQ row keys and exact row source URL and SHA-256 pairs. It also checks that the specification citation has a positive integer page and points to an available document with the recorded URL and hash. Duplicate, orphaned and stale citations keep the report provisional. Actual page content and final pack readiness still require their existing checks.
+- The live report still shows 11 extracted rows and zero certified rows for GEM/2026/B/8353993 in all three pack views. All 28 read-only PostgreSQL checks, 171 repository tests and the build passed. Positive and negative certification cases used synthetic rows.
+- At 01:57 IST, the 8 December GeM job had completed one page with 10 scanned rows, and the 6 December job had advanced to 11 completed pages with 110 scanned rows. All 1–8 December jobs lacked ordered completion receipts and reported a latest network failure. The number of missed bids remains unknown. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+
+## Prior checkpoint — 7 December 2026, 16:02 IST
+
+## Pack report shows separate ATC and specification availability
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) reports listed attachment counts and available-with-hash counts separately for ATC and buyer specifications. Missing document data produces an unknown result. Availability leaves the document review and pack gates in place.
+- In each live pack view, GEM/2026/B/8346659 lists one ATC and one specification. Both lack an available hash-pinned version, and the pack has zero extracted rows and no expected count. GEM/2026/B/8353993 has one available hash-pinned specification, no separate ATC listed, and 11 extracted rows with zero certified rows. Both packs remain provisional.
+- At 16:02 IST, the 7 December discovery job still had 10 completed pages, 100 scanned rows and page 11 saved after nine attempts. The 1–7 December windows lack ordered completion receipts and their latest recorded failures were network errors. The missed-bid count remains unknown. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- All 21 read-only PostgreSQL checks, 171 repository tests and the build passed. The attachment fixture exercises a listed but unavailable ATC and separates a hash-pinned specification from an invalid pin.
+
+## Prior checkpoint — 7 December 2026, 10:59 IST
+
+## BOQ readiness checks the source of each extracted row
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) counts extracted rows whose URL and SHA-256 match the same available pack document. Rows explicitly marked non-current are excluded from the matching count. A mismatch keeps the report provisional even when the expected, extracted and reported certified row counts agree. Final BOQ and pack gates still apply.
+- In Project A, all 11 extracted rows for GEM/2026/B/8353993 matched available sources in each of the three pack views. All views reported zero certified rows. GEM/2026/B/8346659 still has no published pack rows or expected count in those views, and both packs remain provisional.
+- At 10:59 IST, the 7 December discovery job had 10 completed pages, 100 scanned rows and a saved continuation at page 11 after seven attempts. The 1–7 December jobs still lack ordered completion receipts. Their latest recorded errors were network failures. The missed-bid count remains unknown. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- All 20 read-only PostgreSQL fixture cases, 171 repository tests and the build passed. The fixture covers stale row hashes even when the reported certified count matches.
+
+## Prior checkpoint — 7 December 2026, 06:01 IST
+
+## BOQ expected counts must match an available attachment
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) checks that the URL and SHA-256 recorded for the expected count match the same available pack document. It reports a boolean match and keeps a missing or stale association provisional. The report returns counts and status flags. The final BOQ and pack gates still apply.
+- The live report for GEM/2026/B/8353993 found a matching expected-count source in all three pack views, with 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still returned zero published pack rows and no expected count in the same views. Both packs remain provisional. [CSV clarification draft PR #61](https://github.com/affvare-coder/Tenderscope/pull/61)
+- At 06:01 IST, the 7 December discovery job had nine completed pages, 90 scanned rows and a saved continuation at page 10. The 2 December job reached page 14 with 130 scanned rows. The 1–7 December jobs still lack ordered completion receipts and all show a latest network error. The missed-bid count is unknown. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- All 18 PostgreSQL fixture cases, 171 repository tests and the build passed. SQL validation against Project A used read-only queries.
+
+## Prior checkpoint — 6 December 2026, 13:52 IST
+
+## BOQ readiness distinguishes unavailable evidence from zero certified rows
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) reports unavailable or malformed pack responses as provisional and keeps unavailable counts null. A valid empty certification array still reports zero. The expected count must be a positive PostgreSQL integer, the verification flag must be a JSON boolean, and the reported source hash must have SHA-256 format. Existing final pack gates still apply.
+- Fourteen read-only PostgreSQL cases passed against the report projection. Live Project A returned 11 extracted rows, three documents and zero certified rows for GEM/2026/B/8353993 in each source view. The BOQ and pack remain provisional.
+- Live Project A showed 12 attempts for 6 December, with page 1 pending and zero scanned rows. The 5 December window received its 16th attempt at 13:28 IST and retained page 3 and 20 scanned rows. All 1–6 December daily windows lacked an ordered completion receipt and recorded a latest network failure. The observed queue activity and partial pages leave the official coverage and missed-bid count unknown.
+
+## Prior checkpoint — 6 December 2026, 10:10 IST
+
+## Fresh BOQ readiness is reported without promoting provisional evidence
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) on `test/fresh-boq-readiness-evidence-20261206` adds a read-only, redacted BOQ readiness report for an explicitly supplied canonical GeM bid number. It compares combined, reviewed and extracted pack-source counts without returning item text, specifications, URLs, hashes or document bodies. Matching row counts can never produce `Complete`; even a reported full certification remains subject to the existing final gates.
+- Live Project A evidence for **GEM/2026/B/8353993** returns 11 rows, three source documents, a hash-pinned verified expected count of 11 and **zero certified rows** from each source view. The report therefore returns `PROVISIONAL_NO_CERTIFIED_ROWS` for all three. The BOQ and pack remain provisional despite successful extraction and document availability.
+- The 6 December publication window reached nine failed attempts by 08:20 IST and still had zero completed pages and zero scanned rows. Its latest recorded reason remained `OFFICIAL_SOURCE_NETWORK_ERROR`. The existing queue and retry path are active; ordered GeM coverage remains unverified.
+- All 171 repository tests, the build, `git diff --check` and the generated read-only live query passed. No production function, scheduler, database row, deployment, credential, request volume or stored evidence changed. The new report requires a canonical `GEM/YYYY/B/number` input and rejects arbitrary text before generating SQL.
+
+## Prior checkpoint — 5 December 2026, 16:02 IST
 
 ## Read-only GeM recovery reporting merged
 
