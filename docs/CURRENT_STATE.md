@@ -1,4 +1,13 @@
-# Current state — 11 December 2026, 15:05 IST
+# Current state — 11 December 2026, 20:10 IST
+
+## Recovery report looks up failure history only for displayed jobs
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) now looks up the latest failure for each displayed publication job using the existing job ID index. When failure timestamps tie, the larger attempt number wins. The report continues to return redacted failure reasons and keeps queue activity separate from ordered coverage.
+- A same-snapshot comparison in Project A returned identical results for all 15 displayed rows. In separate live query plans, the old failure lookup scanned 1,775 records and touched 877 shared buffers at the scan node. The new lookup read only matching job histories, with 103 shared buffer hits at its heap scan node. No schema change was required.
+- At about 20:06 IST the 11 December job had 12 attempts and one completed page, with page 2 next. The 6 December scan ranked first for the proposed continuation turn after about 50 hours of eligibility. All 1–11 December jobs remain provisional. The 30 November receipt still verifies at 97 pages and 970 rows. The missed-bid count remains unknown. The latest retained sample recorded three session-header and one listing-header network failures.
+- All 52 read-only PostgreSQL cases, 170 repository tests and the build passed. Project A still runs the baseline dispatcher. Production release of the candidate requires interactive approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified BOQ row count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 11 December 2026, 15:05 IST
 
 ## Continuation priority requires a valid saved page count
 

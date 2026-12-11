@@ -48,7 +48,7 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
     ) AS stats
   FROM cases CROSS JOIN fixture_clock CROSS JOIN fixture_day
 ), fixture_failures AS (
-  SELECT job_id, fixture_clock.at - interval '2 minutes' AS recorded_at,
+  SELECT job_id, 1 AS attempt, fixture_clock.at - interval '2 minutes' AS recorded_at,
     fixture_clock.at + interval '30 minutes' AS retry_at, 'NETWORK_ERROR:fixture'::text AS error
   FROM fixture_clock CROSS JOIN (VALUES (10), (14)) AS failed(job_id)
 ), actual AS (
@@ -96,10 +96,12 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'counter
     (13, 'NETWORK_ERROR: fixture', 'OFFICIAL_SOURCE_NETWORK_ERROR'),
     (14, 'CSRF_MISSING: fixture', 'OFFICIAL_SOURCE_SESSION_REJECTED')
 ), classification_failures AS (
-  SELECT job_id, at - interval '1 minute' AS recorded_at, at AS retry_at, error
+  SELECT job_id, 2 AS attempt, at - interval '1 minute' AS recorded_at, at AS retry_at, error
   FROM classification_cases CROSS JOIN fixture_clock
   UNION ALL
-  SELECT 12, at - interval '1 hour', at, 'NETWORK_ERROR: older fixture' FROM fixture_clock
+  SELECT 12, 3, at - interval '1 hour', at, 'NETWORK_ERROR: older fixture' FROM fixture_clock
+  UNION ALL
+  SELECT 12, 1, at - interval '1 minute', at + interval '2 hours', 'TIMEOUT: same timestamp' FROM fixture_clock
 ), classified_failures AS (
 ${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_failures', 'classification_failures')}
 ), before_enqueue AS (
@@ -172,6 +174,11 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candida
   SELECT a.source_gap_reason IS NOT DISTINCT FROM c.expected_reason
   FROM classification_cases c CROSS JOIN fixture_day
   LEFT JOIN classified_failures a ON a.publication_day = day - c.job_id
+  UNION ALL
+  SELECT a.last_failure_at IS NOT DISTINCT FROM clock.at - interval '1 minute'
+    AND a.retry_at IS NOT DISTINCT FROM clock.at
+  FROM fixture_day CROSS JOIN fixture_clock clock
+  LEFT JOIN classified_failures a ON a.publication_day = day - 12
   UNION ALL
   SELECT a.verified_ordered_window IS NOT DISTINCT FROM c.expected_verified
     AND a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected_verified
