@@ -1,4 +1,13 @@
-# Current state — 11 December 2026, 20:10 IST
+# Current state — 12 December 2026, 01:04 IST
+
+## Worker candidate prevents unidentified listings from completing a GeM page
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds a worker overlay for live Project A v41 at `ops/worker-overlays/publication-identity-guard/`. A publication page containing an unidentified normal listing now returns `INCOMPLETE_SOURCE_PAGE` before it can contribute a completion receipt. The same guard rechecks previously saved pending pages. It preserves recognized standalone RA exclusions and the current retry schedule.
+- Both fresh and saved malformed pages completed in the unpatched v41 fixtures. They held the cursor and returned redacted retry diagnostics with the candidate. The saved malformed fixture retains its pending rows and needs source review to advance. A read-only snapshot found no pending publication pages in the live queue. The regression does not establish that any historical live receipt encountered an unidentified row.
+- At 01:04 IST the 12 December job was recorded with zero attempts and awaited its first attempt. The 11 December job held one completed page and 10 scanned rows after 14 attempts. The 1–12 December windows lack verified coverage. The 30 November window remains verified at 97 pages and 970 rows. The missed-bid count remains unknown.
+- Clean patch application, all nine focused worker tests, 170 repository tests and the build passed. Live still runs v41 and the baseline dispatcher. Worker and dispatcher releases require interactive approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified row count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 11 December 2026, 20:10 IST
 
 ## Recovery report looks up failure history only for displayed jobs
 

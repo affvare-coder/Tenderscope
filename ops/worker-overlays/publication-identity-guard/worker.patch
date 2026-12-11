@@ -1,0 +1,60 @@
+diff --git a/worker/publication.mjs b/worker/publication.mjs
+index 8f8eca7..9d91ba8 100644
+--- a/worker/publication.mjs
++++ b/worker/publication.mjs
+@@ -1,6 +1,15 @@
+ import {GemError} from './gem.mjs';
+
+ export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',term:'',status:'ongoing_bids'};
++const standaloneRa=row=>row?.listing_type==='RA'||/^GEM\/\d{4}\/R\/\d+$/i.test(row?.bid_number||'')||[2,5].includes(Number(row?.bid_type));
++
++export function assertPublicationIdentities(rows){
++ if(!Array.isArray(rows)||rows.some(row=>!standaloneRa(row)&&!/^GEM\/\d{4}\/B\/\d+$/.test(row?.bid_number||''))){
++  throw new GemError('INCOMPLETE_SOURCE_PAGE','GeM publication page contains an unidentified listing; retain cursor',{
++   retryable:true,sourceStage:'listing_parse',
++  });
++ }
++}
+
+ // A cutoff is valid only while the source's latest-publication ordering is
+ // proved by every included bid date in every page. Unknown/out-of-order dates make
+@@ -10,7 +19,8 @@ export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',te
+ export function publicationBoundary(rows,{from,observedAt,previous=null,ordered=true}={}){
+  const cutoff=Date.parse(from),observed=Date.parse(observedAt);
+  if(!Number.isFinite(cutoff)||!Number.isFinite(observed)||cutoff>observed)throw new GemError('INVALID_WINDOW','Invalid publication recovery window');
+- const bidRows=rows.filter(row=>row.listing_type!=='RA'&&!/^GEM\/\d{4}\/R\/\d+$/i.test(row.bid_number||'')&&![2,5].includes(Number(row.bid_type)));
++ assertPublicationIdentities(rows);
++ const bidRows=rows.filter(row=>!standaloneRa(row));
+  const dates=bidRows.map(row=>Date.parse(row.published_at));
+  const valid=dates.every((date,i)=>Number.isFinite(date)
+   &&(i===0?(previous===null||date<=previous):date<=dates[i-1]));
+diff --git a/worker/sync.mjs b/worker/sync.mjs
+index 131bae5..209ec66 100644
+--- a/worker/sync.mjs
++++ b/worker/sync.mjs
+@@ -5,7 +5,7 @@ import {parseBoqCsv,PRODUCT_PARSER_VERSION,PDF_PRODUCT_PARSER_VERSION} from './p
+ import {readPdfCache,parseCachedPdf} from './pdf-cache.mjs';
+ import {documentFailurePolicy} from './retry-policy.mjs';
+ import {checkExpiry} from './retention.mjs';
+-import {PUBLICATION_LANE,publicationBoundary} from './publication.mjs';
++import {PUBLICATION_LANE,assertPublicationIdentities,publicationBoundary} from './publication.mjs';
+ import {runCadenceSlice} from './cadence.mjs';
+
+ export function bidPatch(row, verdict) {
+@@ -199,12 +199,15 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+      const page=await gem.getPage(PUBLICATION_LANE,sweep.page);
+      publicationStage='listing_parse';
+      if(sweep.page===1&&page.rawCount===0)throw new GemError('PUBLICATION_SOURCE_EMPTY','Official unfiltered open-bid index is empty; publication coverage requires review');
+-     stats.last_gem_contact=page.observedAt;stats.records_scanned+=page.rawCount;
+      const boundary=publicationBoundary(page.rows,{...sweep,observedAt:page.observedAt});
++     stats.last_gem_contact=page.observedAt;stats.records_scanned+=page.rawCount;
+      sweep.pending={rows:page.rows,index:0,observed_at:page.observedAt,
+       done:page.complete||boundary.beforeWindow,next_page:page.nextPage,boundary};
+      publicationStage='page_commit';
+      await checkpoint();
++    }else{
++     // Recheck pending pages written by earlier worker revisions before resuming.
++     assertPublicationIdentities(sweep.pending.rows);
+     }
+     const pending=sweep.pending,context=await pageContext(pending.rows.slice(pending.index));
+     while(pending.index<pending.rows.length&&hasTime()){
