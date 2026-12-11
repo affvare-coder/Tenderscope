@@ -66,6 +66,7 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
       WHERE item -> 'is_current' IS DISTINCT FROM 'false'::jsonb
     ), cached_reviews AS (
       SELECT review ->> 'kind' AS kind, review ->> 'url' AS url, review ->> 'sha' AS sha256,
+        review -> 'scan_complete' = 'true'::jsonb AND review -> 'limited' = 'false'::jsonb AS full_scan,
         CASE WHEN jsonb_typeof(review -> 'checked_pages') = 'array'
           THEN NULLIF(review -> 'checked_pages', '[]'::jsonb) END AS pages,
         CASE WHEN jsonb_typeof(review -> 'pages') = 'number'
@@ -74,9 +75,24 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
           THEN (review ->> 'pages')::integer END AS page_count
       FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.data) = 'array' THEN r.data END) AS entries(review)
     ), cached_attachments AS (
-      SELECT d.kind, bool_or(c.pages @? '$[*] ? (@.needs_image_review == true)') AS needs_image_review
+      SELECT d.kind, bool_or(c.pages @? '$[*] ? (@.needs_image_review == true)') AS needs_image_review,
+        bool_and((c.full_scan AND c.page_count IS NOT NULL AND complete.pages_complete) IS TRUE)
+          AS complete_cached_text_review
       FROM available_documents d
       JOIN cached_reviews c USING (kind, url, sha256)
+      CROSS JOIN LATERAL (
+        SELECT count(*) = c.page_count AND count(DISTINCT page_number) = c.page_count
+          AND bool_and(page_number BETWEEN 1 AND c.page_count AND image_cleared IS TRUE)
+          AS pages_complete
+        FROM (
+          SELECT CASE WHEN jsonb_typeof(page -> 'page') = 'number'
+            AND page ->> 'page' ~ '^[1-9][0-9]*$'
+            AND pg_input_is_valid(page ->> 'page', 'integer')
+            THEN (page ->> 'page')::integer END AS page_number,
+            page -> 'needs_image_review' = 'false'::jsonb AS image_cleared
+          FROM jsonb_array_elements(c.pages) AS entries(page)
+        ) checked
+      ) complete
       WHERE c.pages IS NOT NULL
       GROUP BY d.kind, d.url, d.sha256
     )
@@ -124,7 +140,9 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
         'available_with_hash', (SELECT count(*) FROM available_documents d WHERE d.kind = role.kind),
         'with_cached_pages', (SELECT count(*) FROM cached_attachments d WHERE d.kind = role.kind),
         'with_cached_image_review_flag', (SELECT count(*) FROM cached_attachments d
-          WHERE d.kind = role.kind AND d.needs_image_review)
+          WHERE d.kind = role.kind AND d.needs_image_review),
+        'with_complete_cached_text_review', (SELECT count(*) FROM cached_attachments d
+          WHERE d.kind = role.kind AND d.complete_cached_text_review)
       ))
       FROM (VALUES ('atc'), ('specification')) AS role(kind)
     ) END AS attachment_availability

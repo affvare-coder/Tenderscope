@@ -1,4 +1,13 @@
-# Current state — 9 December 2026, 17:57 IST
+# Current state — 11 December 2026, 10:02 IST
+
+## BOQ evidence checks complete cached text review page by page
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) counts complete cached text reviews separately for ATC and specification attachments. The count requires the exact available document version, a complete and unlimited scan, all page numbers present once and in range, and an explicit clear image-review flag on every page. This is a report on cached parser evidence. BOQ content, amendments and pack sign-off retain their independent gates.
+- GEM/2026/B/8353993 has a completed cached scan of the one-page specification, but the page is flagged for image review. All three pack views show zero complete cached specification text reviews and zero certified rows out of 11 extracted rows. GEM/2026/B/8346659 still lacks a verified denominator and hash-pinned copies of the listed ATC and specification. Direct official attachment retrieval could not be verified. Both packs remain provisional.
+- At about 10:02 IST the 11 December GeM job had eight attempts and one completed page. The 3 December job had a 15th attempt and stayed on page 8. The 1–11 December windows remain provisional, and the 30 November window is verified at 97 pages and 970 rows. Missed bids remain unknown. Live readback showed the baseline dispatcher. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- All 43 read-only PostgreSQL checks, 171 repository tests and the build passed. Fixtures cover complete text evidence, image review, missing or duplicate pages, out-of-range pages, missing flags and limited scans.
+
+## Prior checkpoint — 9 December 2026, 17:57 IST
 
 ## BOQ report checks the cited document role and known PDF length
 
