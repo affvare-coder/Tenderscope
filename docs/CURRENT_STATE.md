@@ -1,4 +1,13 @@
-# Current state — 12 December 2026, 15:57 IST
+# Current state — 12 December 2026, 20:59 IST
+
+## Publication worker requires the source to confirm the page offset
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) holds normal publication responses whose source offset is missing, malformed or different from the requested offset. A nonnegative integer or a digit string is accepted if it matches the requested page. The worker reports `PAGINATION_MISMATCH` before staging any rows and preserves the checkpoint. Other GeM search lanes retain their existing offset fallback.
+- The previous candidate accepted a continuation response without a source offset. The new isolated fixture proves that the job retries at the same page and retains one completed page and ten scanned rows. Clean patch application, all 35 focused worker tests, 170 repository tests and the build passed. Confirm the offset field on the first successful live publication response during interactive release review. Production remains on v41 and the baseline dispatcher.
+- At about 20:59 IST, the 12 December scan had 19 attempts and zero completed pages. The 11 December scan remained at one completed page after 18 attempts. The retained sample showed seven session-header and one listing-header network failure. The 1–12 December windows lack verified coverage. The 30 November receipt still verifies at 97 pages and 970 rows. The missed-bid count remains unknown.
+- GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified BOQ count and hash-pinned copies of the listed ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 12 December 2026, 15:57 IST
 
 ## Publication diagnostics group structured network failures
 

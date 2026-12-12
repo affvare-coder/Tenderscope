@@ -6,6 +6,8 @@ An unrecognized normal listing on a fresh or saved publication page produces `IN
 
 Fresh publication fetches must also return the expected number of rows for the requested offset and advertised total. A short intermediate page, empty continuation or inconsistent final page stays on the current cursor. A correctly sized final page can be shorter than the configured page size. Saved pages from v41 do not carry the advertised total, so this check applies when fetching a page. Other search lanes continue to use their existing pagination checks.
 
+Normal publication listing responses must supply a nonnegative integer source offset, as a number or a digit string, that matches the requested offset. A missing or invalid offset produces `PAGINATION_MISMATCH` before staging rows. Confirm the source offset field on the first successful live publication response during release review.
+
 Publication and publication recovery jobs also preserve the GeM client's parsed Retry-After delay for service-unavailable or rate-limited responses. The worker keeps the greater of the local retry delay and the source hint, up to the existing one-hour limit in `finish_sync_job`. Longer source hints remain limited by that database contract.
 
 When the runtime provides a recognized structured network error code, publication diagnostics add a DNS, connection or TLS group. The worker exposes no raw code, message or cause. The read-only transport report counts unsupported and older unclassified responses as unknown.
