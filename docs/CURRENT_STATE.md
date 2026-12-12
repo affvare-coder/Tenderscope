@@ -1,4 +1,13 @@
-# Current state — 12 December 2026, 06:01 IST
+# Current state — 12 December 2026, 11:01 IST
+
+## Publication retries preserve GeM Retry-After hints
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) extends the v41 publication overlay to carry parsed GeM retry hints into the existing queue backoff. Publication and publication-recovery jobs use the longer of the local backoff and the hint, subject to the existing one-hour database ceiling. A hint cannot shorten the local delay. The worker preserves the saved cursor and emits no coverage receipt on these failures.
+- The v41 fixture retried after 120 seconds despite longer GeM hints. The candidate recorded 900 seconds for HTTP 429 and 601 seconds for an HTTP 503 date hint. Short, past and invalid hints kept the local retry delay. A two-hour hint was capped at one hour. Clean overlay application, 22 focused worker tests, 170 repository tests and the build passed.
+- At about 11:01 IST the 12 December job had 11 attempts and zero completed pages. The 11 December job had 15 attempts and one completed page. All 1–12 December windows lack verified coverage. The 30 November window remains verified at 97 pages and 970 rows. The missed-bid count remains unknown. The retained sample showed six session-header and two listing-header network failures and did not establish observed rate limiting or service-unavailable responses.
+- Live Project A still runs worker v41 and the baseline dispatcher. Release requires interactive approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified BOQ count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 12 December 2026, 06:01 IST
 
 ## Worker candidate holds inconsistent GeM publication pages
 

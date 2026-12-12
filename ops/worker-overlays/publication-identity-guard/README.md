@@ -6,6 +6,8 @@ An unrecognized normal listing on a fresh or saved publication page produces `IN
 
 Fresh publication fetches must also return the expected number of rows for the requested offset and advertised total. A short intermediate page, empty continuation or inconsistent final page stays on the current cursor. A correctly sized final page can be shorter than the configured page size. Saved pages from v41 do not carry the advertised total, so this check applies when fetching a page. Other search lanes continue to use their existing pagination checks.
 
+Publication and publication recovery jobs also preserve the GeM client's parsed Retry-After delay for service-unavailable or rate-limited responses. The worker keeps the greater of the local retry delay and the source hint, up to the existing one-hour limit in `finish_sync_job`. Longer source hints remain limited by that database contract.
+
 To verify in an isolated checkout of the exact provider bundle, run the following from its root.
 
 ```sh

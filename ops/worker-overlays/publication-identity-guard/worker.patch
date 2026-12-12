@@ -50,7 +50,7 @@ index 8f8eca7..0026298 100644
   const valid=dates.every((date,i)=>Number.isFinite(date)
    &&(i===0?(previous===null||date<=previous):date<=dates[i-1]));
 diff --git a/worker/sync.mjs b/worker/sync.mjs
-index 131bae5..209ec66 100644
+index 131bae5..9ba35a9 100644
 --- a/worker/sync.mjs
 +++ b/worker/sync.mjs
 @@ -5,7 +5,7 @@ import {parseBoqCsv,PRODUCT_PARSER_VERSION,PDF_PRODUCT_PARSER_VERSION} from './p
@@ -79,3 +79,15 @@ index 131bae5..209ec66 100644
      }
      const pending=sweep.pending,context=await pageContext(pending.rows.slice(pending.index));
      while(pending.index<pending.rows.length&&hasTime()){
+@@ -486,6 +489,11 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+    ...(Number.isInteger(error?.status)&&error.status>=100&&error.status<600?{http_group:Math.floor(error.status/100)+'xx'}:{})
+   }:null;
+   const failure=job.payload.kind==='document'?documentFailurePolicy(error,job.failure_streak||0):{status:!['publication','publication_recovery'].includes(job.payload.kind)&&job.attempts>=4?'failed':'retry',delaySeconds:Math.min(3600,60*2**Math.min(job.attempts||0,6)),kind:'RETRY_SCHEDULED'};
++  if(publicationStage&&error instanceof GemError&&['RATE_LIMITED','SOURCE_UNAVAILABLE'].includes(error.code)){
++   const retryInSeconds=Math.ceil((Date.parse(error.retryAt)-clock())/1000);
++   // Match the finish_sync_job ceiling, and never shorten local backoff.
++   if(Number.isFinite(retryInSeconds))failure.delaySeconds=Math.max(failure.delaySeconds,Math.min(3600,retryInSeconds));
++  }
+   stats.retry_after_seconds=failure.delaySeconds;stats.failure_kind=failure.kind;
+   await checkpoint().catch(()=>{});await finish(failure.status,safe);await db.rpc('refresh_sync_health').catch(()=>{});
+   return {status:'source_or_worker_failure',error:safe,...(diagnostic?{diagnostic}:{})};
