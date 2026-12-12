@@ -1,4 +1,13 @@
-# Current state — 12 December 2026, 01:04 IST
+# Current state — 12 December 2026, 06:01 IST
+
+## Worker candidate holds inconsistent GeM publication pages
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) extends the v41 worker overlay to check newly fetched publication pages against the source total and the requested offset. Short intermediate pages, empty continuations and inconsistent final pages remain on the current cursor and produce a redacted retry. Correctly sized last pages, including short ones, still pass. The new check applies to the publication lane. Earlier saved pages lack the source total needed for this check.
+- The unpatched worker accepted the short intermediate page in the local fixture. With the overlay, it retained the page, one completed-page count and ten scanned rows, and emitted no completion receipt. The exact v41 bundle accepted the patch cleanly. All 16 focused worker tests, 170 repository tests and the build passed. No live occurrence of this pagination failure has been established.
+- At 06:01 IST, the 12 December job was in backoff on page 1 after seven attempts and zero completed pages. The 11 December job remained at one completed page after 14 attempts. The 1–12 December windows lack verified coverage. The 30 November window remains verified at 97 pages and 970 rows. The missed-bid count remains unknown. The recent retained sample contained nine session-header and one listing-header network failures.
+- Production still runs v41 and the baseline dispatcher. Release of the candidates requires interactive approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified BOQ count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 12 December 2026, 01:04 IST
 
 ## Worker candidate prevents unidentified listings from completing a GeM page
 

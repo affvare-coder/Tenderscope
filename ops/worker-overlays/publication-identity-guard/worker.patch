@@ -1,11 +1,32 @@
+diff --git a/worker/gem.mjs b/worker/gem.mjs
+index fddc423..da0b7e3 100644
+--- a/worker/gem.mjs
++++ b/worker/gem.mjs
+@@ -414,6 +414,15 @@ export function createGemClient(options = {}) {
+     const start = data.start ?? (page - 1) * pageSize;
+     if (!data.docs.length && start < data.total) throw new GemError('INCOMPLETE_SOURCE_PAGE', 'GeM returned an empty page before the advertised total; retain cursor', { laneId: lane.id, page, retryable: true, sourceStage: 'listing_parse' });
+     if (data.start !== null && data.start !== (page - 1) * pageSize) throw new GemError('PAGINATION_MISMATCH', 'GeM returned the wrong page offset; retain cursor', { laneId: lane.id, page, actualStart: data.start, sourceStage: 'listing_parse' });
++    if (lane.strictPublicationPage) {
++      const remaining = data.total - start;
++      if (!Number.isSafeInteger(data.total) || data.total < 0 || (page > 1 && remaining <= 0)
++        || data.docs.length !== Math.min(pageSize, remaining)) {
++        throw new GemError('INCOMPLETE_SOURCE_PAGE', 'GeM publication page does not match its advertised total; retain cursor', {
++          laneId: lane.id, page, retryable: true, sourceStage: 'listing_parse',
++        });
++      }
++    }
+     const complete = start + data.docs.length >= data.total;
+     return { laneId: lane.id, page, rows: data.docs.map(doc => normalizeListing(doc, { lane, sourceUrl: `${GEM_BASE}/${query.sessionPage}`, fetchedAt: observedAt, timestampSemantics: options.timestampSemantics ?? 'gem_display_ist' })), rawCount: data.docs.length, total: data.total, totalPages: Math.ceil(data.total / pageSize), nextPage: complete ? null : page + 1, complete, done: complete, observedAt };
+   }
 diff --git a/worker/publication.mjs b/worker/publication.mjs
-index 8f8eca7..9d91ba8 100644
+index 8f8eca7..0026298 100644
 --- a/worker/publication.mjs
 +++ b/worker/publication.mjs
 @@ -1,6 +1,15 @@
  import {GemError} from './gem.mjs';
 
- export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',term:'',status:'ongoing_bids'};
+-export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',term:'',status:'ongoing_bids'};
++export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',term:'',status:'ongoing_bids',strictPublicationPage:true};
 +const standaloneRa=row=>row?.listing_type==='RA'||/^GEM\/\d{4}\/R\/\d+$/i.test(row?.bid_number||'')||[2,5].includes(Number(row?.bid_type));
 +
 +export function assertPublicationIdentities(rows){
