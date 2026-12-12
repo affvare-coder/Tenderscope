@@ -1,8 +1,36 @@
 diff --git a/worker/gem.mjs b/worker/gem.mjs
-index fddc423..da0b7e3 100644
+index fddc423..61f171c 100644
 --- a/worker/gem.mjs
 +++ b/worker/gem.mjs
-@@ -414,6 +414,15 @@ export function createGemClient(options = {}) {
+@@ -284,6 +284,14 @@ function blockedHtml(text) {
+   return /<title[^>]*>\s*(?:access denied|just a moment|attention required|request rejected)/i.test(text) || /(?:verify (?:that )?you are human|complete the captcha|captcha verification required|cf-chl-challenge)/i.test(text);
+ }
+
++const transportCodes = new Map([
++  ['ENOTFOUND','dns'], ['EAI_AGAIN','dns'],
++  ['ECONNREFUSED','connection'], ['ECONNRESET','connection'], ['EHOSTUNREACH','connection'],
++  ['ENETUNREACH','connection'], ['EPIPE','connection'],
++  ['CERT_HAS_EXPIRED','tls'], ['UNABLE_TO_VERIFY_LEAF_SIGNATURE','tls'],
++  ['DEPTH_ZERO_SELF_SIGNED_CERT','tls'], ['ERR_TLS_CERT_ALTNAME_INVALID','tls'],
++]);
++
+ export function createGemClient(options = {}) {
+   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+   const now = options.now ?? (() => Date.now());
+@@ -358,7 +366,11 @@ export function createGemClient(options = {}) {
+         if (error instanceof GemError) { error.sourceStage ??= stage; throw error; }
+         if (attempt + 1 === attempts) {
+           const timedOut = controller.signal.aborted || error?.name === 'AbortError';
+-          throw new GemError(timedOut ? 'TIMEOUT' : 'NETWORK_ERROR', 'Official GeM request did not complete', { retryable: true, sourceStage: stage });
++          const networkGroup = timedOut ? undefined
++            : transportCodes.get(error?.code) ?? transportCodes.get(error?.cause?.code);
++          throw new GemError(timedOut ? 'TIMEOUT' : 'NETWORK_ERROR', 'Official GeM request did not complete', {
++            retryable: true, sourceStage: stage, networkGroup,
++          });
+         }
+         clearTimeout(timer); await sleep(Math.min(1000 * 2 ** attempt, maxRetry));
+       } finally { clearTimeout(timer); }
+@@ -414,6 +426,15 @@ export function createGemClient(options = {}) {
      const start = data.start ?? (page - 1) * pageSize;
      if (!data.docs.length && start < data.total) throw new GemError('INCOMPLETE_SOURCE_PAGE', 'GeM returned an empty page before the advertised total; retain cursor', { laneId: lane.id, page, retryable: true, sourceStage: 'listing_parse' });
      if (data.start !== null && data.start !== (page - 1) * pageSize) throw new GemError('PAGINATION_MISMATCH', 'GeM returned the wrong page offset; retain cursor', { laneId: lane.id, page, actualStart: data.start, sourceStage: 'listing_parse' });
@@ -50,7 +78,7 @@ index 8f8eca7..0026298 100644
   const valid=dates.every((date,i)=>Number.isFinite(date)
    &&(i===0?(previous===null||date<=previous):date<=dates[i-1]));
 diff --git a/worker/sync.mjs b/worker/sync.mjs
-index 131bae5..9ba35a9 100644
+index 131bae5..7a7eb09 100644
 --- a/worker/sync.mjs
 +++ b/worker/sync.mjs
 @@ -5,7 +5,7 @@ import {parseBoqCsv,PRODUCT_PARSER_VERSION,PDF_PRODUCT_PARSER_VERSION} from './p
@@ -79,7 +107,12 @@ index 131bae5..9ba35a9 100644
      }
      const pending=sweep.pending,context=await pageContext(pending.rows.slice(pending.index));
      while(pending.index<pending.rows.length&&hasTime()){
-@@ -486,6 +489,11 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -483,9 +486,16 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+    stage:publicationSourceStages.has(error?.sourceStage)?error.sourceStage:publicationStage,
+    page:Number.isSafeInteger(publicationPage)&&publicationPage>0?publicationPage:null,
+    elapsed_ms:Math.max(0,clock()-started),
++   ...(error instanceof GemError&&error.code==='NETWORK_ERROR'&&['dns','connection','tls'].includes(error.networkGroup)
++    ?{network_group:error.networkGroup}:{}),
     ...(Number.isInteger(error?.status)&&error.status>=100&&error.status<600?{http_group:Math.floor(error.status/100)+'xx'}:{})
    }:null;
    const failure=job.payload.kind==='document'?documentFailurePolicy(error,job.failure_streak||0):{status:!['publication','publication_recovery'].includes(job.payload.kind)&&job.attempts>=4?'failed':'retry',delaySeconds:Math.min(3600,60*2**Math.min(job.attempts||0,6)),kind:'RETRY_SCHEDULED'};

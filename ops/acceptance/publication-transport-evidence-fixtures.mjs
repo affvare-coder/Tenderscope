@@ -11,10 +11,12 @@ process.stdout.write(`WITH fixture_clock AS (
 ), fixture_responses AS (
   SELECT checked_at - age AS created, status_code, content
   FROM fixture_clock CROSS JOIN (VALUES
-    (interval '6 hours', 200, '{"status":"source_or_worker_failure","diagnostic":{"stage":"session_headers","page":1,"elapsed_ms":1660},"error":"NETWORK_ERROR: fixture private error"}'),
-    (interval '1 hour', 200, '{"status":"queue_slice_completed","last_status":"source_or_worker_failure","diagnostic":{"stage":"session_headers","page":2,"elapsed_ms":8628,"http_group":"5xx"},"error":"TIMEOUT: fixture"}'),
+    (interval '6 hours', 200, '{"status":"source_or_worker_failure","diagnostic":{"stage":"session_headers","page":1,"elapsed_ms":1660,"network_group":"dns"},"error":"NETWORK_ERROR: fixture private error"}'),
+    (interval '1 hour', 200, '{"status":"queue_slice_completed","last_status":"source_or_worker_failure","diagnostic":{"stage":"session_headers","page":2,"elapsed_ms":8628,"http_group":"5xx","network_group":"connection"},"error":"TIMEOUT: fixture"}'),
+    (interval '2 hours', 200, '{"status":"queue_slice_completed","last_status":"source_or_worker_failure","diagnostic":{"stage":"session_headers","page":2,"network_group":"tls"},"error":"NETWORK_ERROR"}'),
     (interval '0', 200, '{"status":"source_or_worker_failure","diagnostic":{"stage":"listing_headers","page":"1","elapsed_ms":"1000","http_group":"fixture private group"}}'),
-    (interval '2 minutes', 200, '{"status":"source_or_worker_failure","diagnostic":{"stage":"listing_headers","page":1,"elapsed_ms":2147483648},"error":"NETWORK_ERROR"}'),
+    (interval '2 minutes', 200, '{"status":"source_or_worker_failure","diagnostic":{"stage":"listing_headers","page":1,"elapsed_ms":2147483648,"network_group":"unrecognized private code"},"error":"NETWORK_ERROR"}'),
+    (interval '2 minutes', 200, '{"status":"source_or_worker_failure","diagnostic":{"stage":"listing_headers","page":2,"network_group":"connection"},"error":"NETWORK_ERROR"}'),
     (interval '3 minutes', 200, '{"status":"source_or_worker_failure","diagnostic":{"stage":"listing_headers","page":1,"elapsed_ms":1.5},"error":"TIMEOUT_SUFFIX: fixture"}'),
     (interval '30 minutes', 200, '{"status":"source_or_worker_failure","diagnostic":{"stage":"page_commit","page":null,"elapsed_ms":-1}}'),
     (interval '10 minutes', 200, '{"status":"source_or_worker_failure","diagnostic":{"stage":"page_commit","elapsed_ms":0,"http_group":"2xx"},"error":"PUBLICATION_WORKER_ERROR"}'),
@@ -31,14 +33,14 @@ process.stdout.write(`WITH fixture_clock AS (
 ${report}
 ), expected AS (
   SELECT stage, diagnostic_responses, page_one_responses, checked_at - first_age AS first_response_at,
-    checked_at - last_age AS last_response_at, network_errors, timeouts, other_errors,
+    checked_at - last_age AS last_response_at, network_errors, network_groups, timeouts, other_errors,
     http_groups, elapsed_values, min_elapsed, max_elapsed
   FROM fixture_clock CROSS JOIN (VALUES
-    ('session_headers', 2::bigint, 1::bigint, interval '6 hours', interval '1 hour', 1::bigint, 1::bigint, 0::bigint, 1::bigint, 2::bigint, 1660, 8628),
-    ('listing_headers', 3, 2, interval '3 minutes', interval '0', 1, 0, 2, 0, 0, NULL, NULL),
-    ('page_commit', 2, 0, interval '30 minutes', interval '10 minutes', 0, 0, 2, 1, 1, 0, 0)
+    ('session_headers', 3::bigint, 1::bigint, interval '6 hours', interval '1 hour', 2::bigint, '{"dns":1,"connection":0,"tls":1,"unknown":0}'::jsonb, 1::bigint, 0::bigint, 1::bigint, 2::bigint, 1660, 8628),
+    ('listing_headers', 4, 2, interval '3 minutes', interval '0', 2, '{"dns":0,"connection":1,"tls":0,"unknown":1}', 0, 2, 0, 0, NULL, NULL),
+    ('page_commit', 2, 0, interval '30 minutes', interval '10 minutes', 0, '{"dns":0,"connection":0,"tls":0,"unknown":0}', 0, 2, 1, 1, 0, 0)
   ) AS counts(stage, diagnostic_responses, page_one_responses, first_age, last_age,
-    network_errors, timeouts, other_errors, http_groups, elapsed_values, min_elapsed, max_elapsed)
+    network_errors, network_groups, timeouts, other_errors, http_groups, elapsed_values, min_elapsed, max_elapsed)
 ), differences AS (
   (SELECT * FROM actual EXCEPT ALL SELECT * FROM expected)
   UNION ALL

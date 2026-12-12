@@ -15,6 +15,7 @@ WITH recent_responses AS MATERIALIZED (
   SELECT created, body #>> '{diagnostic,stage}' AS stage,
     body #> '{diagnostic,page}' = '1'::jsonb AS page_one,
     split_part(body ->> 'error', ':', 1) AS error_code,
+    coalesce(body #>> '{diagnostic,network_group}', 'unknown') AS network_group,
     body #>> '{diagnostic,http_group}' IN ('1xx', '2xx', '3xx', '4xx', '5xx') AS has_http_group,
     CASE WHEN jsonb_typeof(body #> '{diagnostic,elapsed_ms}') = 'number'
       AND body #>> '{diagnostic,elapsed_ms}' ~ '^[0-9]+$'
@@ -33,6 +34,12 @@ SELECT
   min(created) AS first_response_at,
   max(created) AS last_response_at,
   count(*) FILTER (WHERE error_code = 'NETWORK_ERROR') AS network_error_responses,
+  jsonb_build_object(
+    'dns', count(*) FILTER (WHERE error_code = 'NETWORK_ERROR' AND network_group = 'dns'),
+    'connection', count(*) FILTER (WHERE error_code = 'NETWORK_ERROR' AND network_group = 'connection'),
+    'tls', count(*) FILTER (WHERE error_code = 'NETWORK_ERROR' AND network_group = 'tls'),
+    'unknown', count(*) FILTER (WHERE error_code = 'NETWORK_ERROR' AND network_group NOT IN ('dns', 'connection', 'tls'))
+  ) AS network_error_groups,
   count(*) FILTER (WHERE error_code = 'TIMEOUT') AS timeout_responses,
   count(*) FILTER (WHERE error_code IS NULL OR error_code NOT IN ('NETWORK_ERROR', 'TIMEOUT')) AS other_error_responses,
   count(*) FILTER (WHERE has_http_group) AS responses_with_http_status_group,

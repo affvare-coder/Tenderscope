@@ -8,6 +8,8 @@ Fresh publication fetches must also return the expected number of rows for the r
 
 Publication and publication recovery jobs also preserve the GeM client's parsed Retry-After delay for service-unavailable or rate-limited responses. The worker keeps the greater of the local retry delay and the source hint, up to the existing one-hour limit in `finish_sync_job`. Longer source hints remain limited by that database contract.
 
+When the runtime provides a recognized structured network error code, publication diagnostics add a DNS, connection or TLS group. The worker exposes no raw code, message or cause. The read-only transport report counts unsupported and older unclassified responses as unknown.
+
 To verify in an isolated checkout of the exact provider bundle, run the following from its root.
 
 ```sh

@@ -1,4 +1,13 @@
-# Current state — 12 December 2026, 11:01 IST
+# Current state — 12 December 2026, 15:57 IST
+
+## Publication diagnostics group structured network failures
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds DNS, connection and TLS categories for allowlisted structured transport codes. The worker exposes the category only. Raw codes, messages and causes stay out of diagnostics. The transport report counts missing or unrecognized categories as unknown. Timeout and retry behavior do not change.
+- At about 15:57 IST, the 12 December scan was on page 1 after 14 attempts and zero completed pages. The 11 December scan had one completed page after 16 attempts. Six session-header failures and one listing-header failure in the retained sample had no recorded network cause. The 1–12 December windows lack verified coverage. The 30 November window remains verified at 97 pages and 970 rows. Missed bids remain unknown.
+- Clean overlay application, 27 focused worker tests, the 17-response read-only transport fixture, 170 repository tests and the build passed. The candidate was exercised using structured transport errors in fixtures. Whether the live runtime supplies recognized codes remains unverified. Production remains on v41 and the baseline dispatcher pending an interactive release.
+- GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified BOQ count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 12 December 2026, 11:01 IST
 
 ## Publication retries preserve GeM Retry-After hints
 
