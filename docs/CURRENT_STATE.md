@@ -1,4 +1,218 @@
-# Current state — 5 December 2026, 16:02 IST
+# Current state — 13 December 2026, 02:04 IST
+
+## Transport evidence separates upstream HTTP service failures
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds per-stage aggregate counts for upstream service unavailability, rate limiting, access restrictions and other HTTP observations. Each count requires an allowlisted HTTP status group and the named categories require an exact worker error code. The report exposes neither response bodies nor raw errors.
+- The retained six-hour sample contained 11 diagnostics. Nine were network failures with unknown underlying causes. Two session-header diagnostics recorded `SOURCE_UNAVAILABLE` with a 5xx status group. Neither rate limiting nor an access restriction appeared in that sample. The result is limited to retained responses and establishes no publication coverage.
+- At 02:04 IST the 13 December job had two attempts and zero completed pages. The 12 December job had 22 attempts and zero completed pages. The 1–13 December windows lack verified receipts. The 30 November receipt remains verified at 97 pages and 970 rows. The missed-bid count remains unknown.
+- The 20-response transport fixture, 52 recovery SQL checks, 170 repository tests and the build passed. Production still runs the baseline dispatcher. Both BOQ packs remain provisional. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified row count. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 12 December 2026, 20:59 IST
+
+## Publication worker requires the source to confirm the page offset
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) holds normal publication responses whose source offset is missing, malformed or different from the requested offset. A nonnegative integer or a digit string is accepted if it matches the requested page. The worker reports `PAGINATION_MISMATCH` before staging any rows and preserves the checkpoint. Other GeM search lanes retain their existing offset fallback.
+- The previous candidate accepted a continuation response without a source offset. The new isolated fixture proves that the job retries at the same page and retains one completed page and ten scanned rows. Clean patch application, all 35 focused worker tests, 170 repository tests and the build passed. Confirm the offset field on the first successful live publication response during interactive release review. Production remains on v41 and the baseline dispatcher.
+- At about 20:59 IST, the 12 December scan had 19 attempts and zero completed pages. The 11 December scan remained at one completed page after 18 attempts. The retained sample showed seven session-header and one listing-header network failure. The 1–12 December windows lack verified coverage. The 30 November receipt still verifies at 97 pages and 970 rows. The missed-bid count remains unknown.
+- GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified BOQ count and hash-pinned copies of the listed ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 12 December 2026, 15:57 IST
+
+## Publication diagnostics group structured network failures
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds DNS, connection and TLS categories for allowlisted structured transport codes. The worker exposes the category only. Raw codes, messages and causes stay out of diagnostics. The transport report counts missing or unrecognized categories as unknown. Timeout and retry behavior do not change.
+- At about 15:57 IST, the 12 December scan was on page 1 after 14 attempts and zero completed pages. The 11 December scan had one completed page after 16 attempts. Six session-header failures and one listing-header failure in the retained sample had no recorded network cause. The 1–12 December windows lack verified coverage. The 30 November window remains verified at 97 pages and 970 rows. Missed bids remain unknown.
+- Clean overlay application, 27 focused worker tests, the 17-response read-only transport fixture, 170 repository tests and the build passed. The candidate was exercised using structured transport errors in fixtures. Whether the live runtime supplies recognized codes remains unverified. Production remains on v41 and the baseline dispatcher pending an interactive release.
+- GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified BOQ count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 12 December 2026, 11:01 IST
+
+## Publication retries preserve GeM Retry-After hints
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) extends the v41 publication overlay to carry parsed GeM retry hints into the existing queue backoff. Publication and publication-recovery jobs use the longer of the local backoff and the hint, subject to the existing one-hour database ceiling. A hint cannot shorten the local delay. The worker preserves the saved cursor and emits no coverage receipt on these failures.
+- The v41 fixture retried after 120 seconds despite longer GeM hints. The candidate recorded 900 seconds for HTTP 429 and 601 seconds for an HTTP 503 date hint. Short, past and invalid hints kept the local retry delay. A two-hour hint was capped at one hour. Clean overlay application, 22 focused worker tests, 170 repository tests and the build passed.
+- At about 11:01 IST the 12 December job had 11 attempts and zero completed pages. The 11 December job had 15 attempts and one completed page. All 1–12 December windows lack verified coverage. The 30 November window remains verified at 97 pages and 970 rows. The missed-bid count remains unknown. The retained sample showed six session-header and two listing-header network failures and did not establish observed rate limiting or service-unavailable responses.
+- Live Project A still runs worker v41 and the baseline dispatcher. Release requires interactive approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified BOQ count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 12 December 2026, 06:01 IST
+
+## Worker candidate holds inconsistent GeM publication pages
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) extends the v41 worker overlay to check newly fetched publication pages against the source total and the requested offset. Short intermediate pages, empty continuations and inconsistent final pages remain on the current cursor and produce a redacted retry. Correctly sized last pages, including short ones, still pass. The new check applies to the publication lane. Earlier saved pages lack the source total needed for this check.
+- The unpatched worker accepted the short intermediate page in the local fixture. With the overlay, it retained the page, one completed-page count and ten scanned rows, and emitted no completion receipt. The exact v41 bundle accepted the patch cleanly. All 16 focused worker tests, 170 repository tests and the build passed. No live occurrence of this pagination failure has been established.
+- At 06:01 IST, the 12 December job was in backoff on page 1 after seven attempts and zero completed pages. The 11 December job remained at one completed page after 14 attempts. The 1–12 December windows lack verified coverage. The 30 November window remains verified at 97 pages and 970 rows. The missed-bid count remains unknown. The recent retained sample contained nine session-header and one listing-header network failures.
+- Production still runs v41 and the baseline dispatcher. Release of the candidates requires interactive approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified BOQ count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 12 December 2026, 01:04 IST
+
+## Worker candidate prevents unidentified listings from completing a GeM page
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds a worker overlay for live Project A v41 at `ops/worker-overlays/publication-identity-guard/`. A publication page containing an unidentified normal listing now returns `INCOMPLETE_SOURCE_PAGE` before it can contribute a completion receipt. The same guard rechecks previously saved pending pages. It preserves recognized standalone RA exclusions and the current retry schedule.
+- Both fresh and saved malformed pages completed in the unpatched v41 fixtures. They held the cursor and returned redacted retry diagnostics with the candidate. The saved malformed fixture retains its pending rows and needs source review to advance. A read-only snapshot found no pending publication pages in the live queue. The regression does not establish that any historical live receipt encountered an unidentified row.
+- At 01:04 IST the 12 December job was recorded with zero attempts and awaited its first attempt. The 11 December job held one completed page and 10 scanned rows after 14 attempts. The 1–12 December windows lack verified coverage. The 30 November window remains verified at 97 pages and 970 rows. The missed-bid count remains unknown.
+- Clean patch application, all nine focused worker tests, 170 repository tests and the build passed. Live still runs v41 and the baseline dispatcher. Worker and dispatcher releases require interactive approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified row count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 11 December 2026, 20:10 IST
+
+## Recovery report looks up failure history only for displayed jobs
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) now looks up the latest failure for each displayed publication job using the existing job ID index. When failure timestamps tie, the larger attempt number wins. The report continues to return redacted failure reasons and keeps queue activity separate from ordered coverage.
+- A same-snapshot comparison in Project A returned identical results for all 15 displayed rows. In separate live query plans, the old failure lookup scanned 1,775 records and touched 877 shared buffers at the scan node. The new lookup read only matching job histories, with 103 shared buffer hits at its heap scan node. No schema change was required.
+- At about 20:06 IST the 11 December job had 12 attempts and one completed page, with page 2 next. The 6 December scan ranked first for the proposed continuation turn after about 50 hours of eligibility. All 1–11 December jobs remain provisional. The 30 November receipt still verifies at 97 pages and 970 rows. The missed-bid count remains unknown. The latest retained sample recorded three session-header and one listing-header network failures.
+- All 52 read-only PostgreSQL cases, 170 repository tests and the build passed. Project A still runs the baseline dispatcher. Production release of the candidate requires interactive approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified BOQ row count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 11 December 2026, 15:05 IST
+
+## Continuation priority requires a valid saved page count
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) requires a positive PostgreSQL integer stored as a JSON number before a daily scan can receive the candidate's overdue continuation priority. The recovery report uses the same rule. String, fractional and out-of-range values remain provisional and are excluded from this priority path. The guarded readback and rollback now recognize candidate digest `1d6c94785b1e698c0b64ac3ec9353dba`.
+- The isolated dispatcher fixture caught the prior candidate ranking a string count. The amended candidate and rollback passed isolated replay. All 51 read-only PostgreSQL checks, 170 repository tests and the build passed. The 14 currently qualifying live jobs had valid page counters, so this change did not alter their report ranks.
+- At 15:05 IST the 11 December job had 10 attempts and one completed page, with page 2 next. The 1–11 December windows lack verified coverage. The 30 November receipt still verifies at 97 pages and 970 rows. The missed-bid count remains unknown. The latest retained six-hour sample held four network failures, two at session headers and two at listing headers.
+- Live Supabase still runs the baseline dispatcher with its expected permissions. The candidate awaits interactive release approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows, and GEM/2026/B/8346659 still lacks a verified BOQ row count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 11 December 2026, 04:58 IST
+
+## Continuation rank includes older jobs outside the report window
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) now computes the conditional dispatcher rank across all eligible daily continuations. The report still displays up to 15 days. Previously, the display window also limited the rank calculation and hid older jobs competing for the same turn.
+- Project A had 14 qualifying jobs, including three outside the display window. The 3 December job still ranked first after about 59 hours of eligibility, with page 8 next. Jobs for 12 and 13 November took ranks 2 and 3. The displayed 6 December job ranked fourth. The rank applies only if the proposed second source turn is available. Live readback still showed the baseline dispatcher. Production release awaits interactive approval.
+- The 11 December job had one completed page and 10 scanned rows after four attempts. The 1–11 December windows lack verified receipts. The 30 November window still verifies at 97 pages and 970 rows. The missed-bid count remains unknown. Five retained publication diagnostics in the six-hour sample reported network errors at listing headers.
+- All 49 read-only PostgreSQL cases, 170 repository tests and the build passed. The fixture confirms an out-of-window continuation affects rank without appearing in the displayed rows. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified row count and hash-pinned ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 11 December 2026, 00:01 IST
+
+## Release evidence ranks overdue daily continuations
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds `candidate_continuation_rank` to the read-only recovery report. It ranks queued daily continuations that meet the proposed four-hour wait and saved-progress predicates, among retained days in the 15-day report. The rank applies only when the candidate's second source turn is available. Actual claims still depend on worker state and earlier reservations. Queue rank does not verify source coverage.
+- At 00:00 IST, nine retained jobs ranked. The 3 December job ranked first after about 54 hours of eligibility, with 14 attempts, seven pages complete and page 8 next. The 10 December job had 13 attempts and one completed page, with page 2 in backoff. The 9 December job reached two completed pages and 20 rows after 21 attempts. The 1–10 December windows lack verified receipts. The 30 November window still verifies at 97 pages and 970 rows. The missed-bid count remains unknown.
+- The latest six-hour transport sample contained six network errors, split evenly across the session and listing header phases. Project A readback still showed the baseline dispatcher with its expected execution permissions. The continuation candidate awaits interactive release approval.
+- All 48 read-only PostgreSQL cases, 170 repository tests and the build passed. Ranking fixtures cover the exact four-hour boundary, backoff, running jobs, other modes, zero pages and ordering ties on the last job update. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks available hash-pinned ATC and specification copies. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 9 December 2026, 13:05 IST
+
+## Transport report distinguishes network errors from timeouts
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds per-stage network error and explicit timeout counts to the read-only transport report. It also counts valid HTTP status groups and summarizes bounded invocation elapsed times. The output contains aggregate fields only. Invocation time includes the worker's preceding work, so it cannot establish how long a GeM request alone ran.
+- At about 13:05 IST, all seven diagnostics retained in the six-hour sample recorded `NETWORK_ERROR`: four at session headers and three at listing headers. None recorded a timeout or HTTP status group. Invocation elapsed times were 1.66–8.63 seconds. The sample identifies where the retained calls failed. It cannot establish the upstream cause or represent every attempt.
+- The 9 December job had 13 attempts and zero completed pages. It was in backoff until 13:36 IST after its latest recorded network error. The 8 December job had 15 attempts and held at two completed pages and 20 scanned rows. Seven earlier December jobs had waited more than four hours after eligibility, with 6 December waiting about 39 hours. The 1–9 December windows remain provisional. The 30 November receipt still verifies at 97 pages and 970 rows. The missed-bid count remains unknown.
+- The 15-response transport fixture, 39 recovery SQL checks, 170 repository tests and the build passed. Live Supabase returned the baseline dispatcher with the expected execution permissions. The continuation candidate remains in draft pending interactive release review.
+- GEM/2026/B/8353993 remains provisional with 11 extracted rows, zero certified rows and a specification flagged for image review. The returned pack evidence lists no distinct ATC. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 9 December 2026, 08:00 IST
+
+## Continuation candidate has a tested rollback and release check
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds `readback.sql` and `rollback.sql` alongside the continuation dispatcher candidate in `ops/worker-overlays/publication-continuation-turn/`. The read-only check reports the dispatcher revision and execution permissions. It returned `BASELINE` in Project A at 08:00 IST with the expected security invoker mode, empty search path and execution privileges.
+- During an interactively approved release, the preflight requires `BASELINE` and `expected_execution_boundary=true`. After applying `dispatcher.sql`, require `CANDIDATE` and the same execution boundary. If the approved release needs reversal, `rollback.sql` restores only the expected candidate definition and rejects unexpected revisions. Verify `BASELINE` and the execution boundary after rollback. Track ordinary worker claims and page progress with the existing read-only reports.
+- In isolated PostgreSQL, apply and rollback preserved permissions and restored the original function byte for byte. The baseline and candidate dispatcher fixtures both passed. The rollback passed on repeat execution, rejected a drifted definition, and preserved a saved cursor, attempt count and retry time. The readback identified a missing function and unexpected execution access. All 170 repository tests and the build passed. Production was unchanged.
+- At about 08:00 IST, the 9 December job had eight attempts and zero completed pages. The 8 December job had 14 attempts and remained at two pages and 20 rows. Seven earlier December jobs had waited more than four hours after eligibility, with the 6 December job waiting about 34 hours. The six-hour retained sample recorded six session-header and three listing-header failures. The 1–9 December windows remain provisional. The 30 November receipt still verifies at 97 pages and 970 rows. The missed-bid count remains unknown.
+- GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. The specification is flagged for image review, and the returned pack evidence lists no distinct ATC. Its BOQ and pack remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 9 December 2026, 03:04 IST
+
+## Candidate recovers the existing continuation turn
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) includes `ops/worker-overlays/publication-continuation-turn/dispatcher.sql` for an approved release review. If the first source claim was made by another job type, the existing second source turn can rank a daily continuation that has completed at least one page and been eligible for four hours. The change is confined to ranking within that turn. It adds no worker invocation, and cannot provide a turn when reserved work has already used both source slots.
+- The isolated PostgreSQL replay used the live dispatcher and lane-view definitions. The baseline failed the candidate claim expectations. The candidate passed the full fixture, including six rotation sequences with the four-hour boundary, active backoff and zero pages. Fresh enqueue, page-one retry, expiry, document burst and lease checks also passed. The overlay was idempotent and rejected an unexpected dispatcher revision. Tested digest `c11aa1a137c76e6821bb0bfae79cd9a0`. All 39 read-only SQL evidence checks, 170 repository tests and the build passed.
+- At about 03:04 IST, the 9 December job had four attempts and zero completed pages, with the latest error classified as a network failure. The 8 December job still had two completed pages and 20 rows after 13 attempts. Seven earlier December jobs had been eligible for more than four hours. The 1–9 December windows lack verified receipts. The 30 November window still verifies at 97 pages and 970 rows. Missed bids remain unknown.
+- GEM/2026/B/8353993 still has 11 extracted rows, zero certified rows, a specification pending image review and no distinct ATC listed in its pack evidence. Its BOQ and pack remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+- Production still runs the original dispatcher at digest `1b5ab6b3c8d88261733ddc40706b4390`. To repeat the candidate checks, load the deployed definition into an isolated PostgreSQL database, apply the overlay there, set `tenderscope.fixture_continuation_candidate = 'on'` in the test session and run `ops/test_publication_recovery_turn.sql`. Production application requires interactive approval.
+
+## Prior checkpoint — 8 December 2026, 22:05 IST
+
+## Exact dispatcher replay confirms the interleaved rotation gap
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) extends `ops/test_publication_recovery_turn.sql` with three claim sequences. With no hourly claim, the dispatcher selects the newer publication continuation, then the older one, then discovery. With either a light-head or reconciliation claim first, it selects the newer continuation and then discovery. The older job stays eligible on its saved page. The fixture lets the dispatcher advance its own counters through each sequence.
+- The fixture passed in an isolated PGlite PostgreSQL instance populated with synthetic jobs. It used the live dispatcher definition read at digest `1b5ab6b3c8d88261733ddc40706b4390`, the live document-lane view and isolated copies of the referenced tables. The full dispatcher fixture, all 39 recovery evidence checks, 170 repository tests and the build passed. The replay verifies the ordering behavior. The retained live evidence does not identify the claim sequence responsible for any particular wait.
+- At about 22:05 IST, the 8 December job had advanced to two completed pages and 20 scanned rows after 12 attempts, with page 3 next and retry eligibility at 22:28 IST. The 3 December job received a 14th attempt while retaining page 8. Six December windows had waited more than four hours after becoming eligible, with the 6 December window at about 24 hours. All 1–8 December windows remain provisional with latest network failures. The 30 November window remains verified at 97 pages and 970 rows. The missed-bid count remains unknown.
+- GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. The specification is flagged for image review and there is no distinct buyer ATC in the returned pack evidence. Its BOQ and pack remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 8 December 2026, 17:37 IST
+
+## Daily continuation rotation can lose its turn
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds a read-only replay in `ops/acceptance/publication-rotation-replay.sql`. The oldest eligible continuation wins the second source slot when the immediately preceding claim was a publication. When a light-head or reconciliation claim takes the first slot, the newer publication can take the second slot and discovery can take the third. The replay checks the current dispatcher digest and covers the fresh daily head and active backoff cases.
+- The replay models the fallback ranking among publication and discovery contenders and starts from synthetic queue states. Aggregate live queue evidence does not establish which claim sequence produced the wait on any specific date. An exact isolated dispatcher replay with interleaved claims is needed before proposing a change to claim ordering.
+- At about 17:37 IST, the 8 December scan held one completed page and 10 rows after nine attempts. Six of the 1–8 December jobs had been eligible for more than four hours, including the 3 December job at about 31 hours. All eight windows remain provisional with latest network failures. The six-hour retained sample had three session-header and two listing-header failures. The 30 November window remains verified at 97 pages and 970 rows. The missed-bid count remains unknown.
+- The seven ranking replay cases, 39 recovery SQL checks, 170 repository tests and the build passed. GEM/2026/B/8353993 still has 11 extracted rows, zero certified rows and a linked specification flagged for image review. No distinct buyer ATC was listed in the returned pack evidence. Its BOQ and pack remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 8 December 2026, 11:56 IST
+
+## Invalid publication counters stay provisional
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) reports malformed page or row counters as unknown and labels the affected daily job `PROVISIONAL_INVALID_PROGRESS_COUNTERS`. A malformed job can no longer stop the report for other days. A verified receipt also requires positive completed-page and scanned-row counts.
+- The live 30 November receipt still verifies with 97 completed pages and 970 scanned rows. The 8 December job still had one completed page and 10 scanned rows after seven attempts at 11:56 IST. The 1–8 December windows lack verified receipts and their latest recorded failures were network errors. The missed-bid count remains unknown.
+- All 39 read-only PostgreSQL checks, 170 repository tests and the build passed. This change is limited to reporting. The BOQ and pack verification evidence remains provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 8 December 2026, 06:56 IST
+
+## Ordered coverage receipts must fit the job timeline
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) verifies an ordered completion receipt only when its valid timestamp falls between job creation and the report snapshot. The previous checks for a succeeded job, proven order and numeric zero coverage errors still apply. The 30 November receipt passed the tighter check in Project A.
+- At 06:56 IST, the 8 December job held at one completed page and 10 scanned rows after five attempts. The 1–8 December windows remain provisional and their latest recorded failures were network errors. The missed-bid count remains unknown.
+- All 34 read-only PostgreSQL checks, 170 repository tests and the build passed. The fixture covers completion before job creation, after the snapshot and exactly at the snapshot. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows, so its BOQ and pack remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 7 December 2026, 21:04 IST
+
+## Publication failure reasons identify the failing layer
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) classifies the latest retained failure using the worker's fixed codes. The report distinguishes timeouts, HTTP and session failures, invalid source responses, incomplete or mismatched pages, page-budget limits, and worker or lease failures. Unrecognized codes map to a generic failure label. The report still requires ordered-window proof to verify coverage.
+- At 21:04 IST, the 7 December job had 12 attempts and retained 10 completed pages, 100 scanned rows and page 11 as the continuation. All 1–7 December jobs lacked ordered completion receipts and reported a latest network failure. In the separate six-hour diagnostic sample, four retained responses reported session-header failures and two reported listing-header failures. The missed-bid count remains unknown.
+- All 31 read-only PostgreSQL checks, 170 repository tests and the build passed. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. Its BOQ and pack remain provisional. [BOQ readiness draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 7 December 2026, 01:02 IST
+
+## A freshly queued publication day has its own evidence status
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) labels a queued job with zero attempts, zero scanned rows, no saved page and no recorded failure as `AWAITING_FIRST_ATTEMPT`. The 7 December job enqueued at 01:00 IST and matched that status in Project A. A zero-attempt record with retained failure history remains a source gap. The verified coverage receipt requirements and existing retry timing still apply.
+- The 6 December window advanced from page 2 to page 11 with 100 scanned rows and 18 attempts. The 4 December window advanced from page 15 to page 16 with 150 scanned rows. The 1–6 December windows still lack ordered completion receipts and their latest recorded failures were network errors. The missed-bid count remains unknown.
+- All 17 read-only PostgreSQL checks, 170 repository tests and the build passed. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. Its BOQ and pack remain provisional. [BOQ readiness draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 6 December 2026, 20:04 IST
+
+## Daily recovery report shows gaps in retained queue records
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) shows a row for each due date in the 15-day IST window. Dates without a retained daily publication job carry `DAILY_JOB_RECORD_MISSING` and null queue counters. The current date becomes due at 01:00 IST, which matches the active scheduler at 19:30 GMT. An existing current-day record appears even before the expected enqueue time. An absent row leaves enqueue history, official coverage and missed-bid counts unknown.
+- The live report found two verified ordered windows, eight with provisional progress and five without a daily job record. The missing dates were 22, 24, 25, 28 and 29 November. The 6 December job advanced to page 2 with 10 scanned rows and 16 attempts. All 1–6 December windows remain provisional with a latest recorded network error. The six-hour transport sample separately contained four session-header and two listing-header failures.
+- All 15 read-only PostgreSQL checks, 170 repository tests and the build passed. Live BOQ evidence for GEM/2026/B/8353993 remains 11 extracted rows and zero certified rows. The pack remains provisional. [BOQ readiness draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 6 December 2026, 14:57 IST
+
+## Retained diagnostics locate the observed GeM failures at session headers
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds `ops/acceptance/publication-transport-evidence.sql`. Run this read-only report alongside the publication queue report. It groups the last six hours of retained responses that match the publication worker diagnostic format, using known phase names and aggregate counts. Retention and omitted diagnostics limit this sample. A phase count has no bearing on ordered-window verification.
+- Project A returned seven matching diagnostics, all at `session_headers`, with four reporting page one. The first and last matching responses were at 10:16 and 14:08 IST. The report found no listing-stage diagnostic in this sample.
+- At 14:57 IST the 6 December daily job had 13 attempts, page 1 pending, and zero scanned rows. It was in backoff until 15:08 IST. The 1–5 December jobs retained their partial pages, and all six jobs lacked an ordered completion receipt. Official coverage and the number of missed bids remain unknown.
+- The PostgreSQL fixture passed across 12 synthetic input responses, including direct and queue-slice diagnostics, malformed JSON, nonmatching statuses and time boundaries. All 170 repository tests and the build passed. The separate BOQ readiness report for GEM/2026/B/8353993 still records 11 extracted rows and zero certified rows, with the pack provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 6 December 2026, 05:10 IST
+
+## Fresh daily retry reaches the worker but not GeM page one
+
+- The 6 December daily publication job had six attempts and a six-failure streak by about 04:36 IST. It remained on page 1 with zero completed pages, zero scanned rows and no ordered-window proof. Its latest recorded gap was `OFFICIAL_SOURCE_NETWORK_ERROR`, with backoff to about 05:08 IST. This confirms that the existing queue and bounded first-page retry are active; it does not establish any 6 December GeM coverage.
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) now reproduces that exact evidence shape in its read-only PostgreSQL fixture: page-one cursor, zero completed pages, a classified network-source failure and active backoff. The fixture also asserts that raw source errors remain excluded while the operator-facing reason is `OFFICIAL_SOURCE_NETWORK_ERROR`. All 12 fixture cases pass.
+- Fresh BOQ candidate **GEM/2026/B/8353993** now has one hash-pinned bid PDF, BOQ and specification document, 11 current hash-pinned rows, and a verified expected count of 11. The combined, extracted and reviewed pack sources each still return **zero certified rows**. Document availability and row extraction therefore remain provisional and do not make the BOQ or pack complete.
+- All 170 repository tests, the build, `git diff --check`, and the updated 12/12 read-only PostgreSQL fixture passed. No production function, scheduler, database row, deployment, credential, request volume or saved cursor changed. GeM transport before the first completed listing page remains the founder-facing blocker.
+
+## Prior checkpoint — 6 December 2026, 00:05 IST
+
+## Older publication windows rotated; ordered coverage is still blocked
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) now includes current `main` (`971a88cd7c90a38720a4aeb209548d7912daa767`) and extends its deterministic PostgreSQL fixture from 10 to 12 cases. The fixture now executes all three queued retry states: active backoff, eligible for under four hours, and eligible for over four hours. It also checks elapsed wait values of zero, two hours and five hours while preserving the independent coverage classification.
+- Live Project A evidence around midnight shows that the 3 December window received attempt 12 at 23:28 IST and the 2 December window received attempt 6 at 20:25 IST. Neither advanced beyond pages 8 and 9 or 70 and 80 scanned rows. The 4 and 1 December windows were then eligible for about 6 hours 37 minutes and 6 hours 35 minutes. The 5 and 3 December windows were in backoff. This demonstrates that rotation is active, but source retries still fail and eligible wait is uneven.
+- The 1 to 5 December windows all remain `PROVISIONAL_PARTIAL_PROGRESS`; their latest recorded gap is `OFFICIAL_SOURCE_NETWORK_ERROR`. No missed-bid count, completed ordered window, BOQ certification or pack verification is inferred from attempts, cursors or scanned rows.
+- All 170 repository tests, the build, `git diff --check`, and the expanded 12/12 read-only PostgreSQL fixture passed. No production function, scheduler, database row, deployment, credential, request volume or saved cursor changed. The next production-facing step remains an interactively approved dispatcher canary only after the live ordering is reproduced in isolation.
+
+## Prior checkpoint — 5 December 2026, 19:00 IST
+
+## Publication retry liveness is now separate from source coverage
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) on `test/publication-retry-liveness-20261205` extends the read-only recovery report with a bounded retry status and elapsed eligible-wait time. It distinguishes active backoff, an eligible wait below four hours and an eligible wait above the existing four-hour recovery cadence. These fields do not alter or upgrade `evidence_scope`; only the strict completed ordered-window receipt remains verified coverage.
+- Live Project A evidence at about 19:00 IST found the 3 December window eligible for 77,266 seconds (21 hours 27 minutes) and the 2 December window eligible for 90,949 seconds (25 hours 16 minutes), both labelled `ELIGIBLE_WAIT_OVER_4H`. Their cursors remain on pages 8 and 9 with 70 and 80 scanned rows. The 1, 4 and 5 December windows were eligible for under four hours. All five remain provisional and their latest recorded gap is an official-source network error. This separates a queue-liveness concern from the continuing GeM transport gap; it does not establish missed-bid counts.
+- All 144 repository tests, the build, `git diff --check`, a 10-case read-only PostgreSQL fixture and [PR CI](https://github.com/affvare-coder/Tenderscope/actions/runs/47525459235) passed. The fixture covers verified completion, active backoff, an overdue eligible retry and strict zero-error coverage. No production function, schedule, database row, deployment or request volume changed.
+- Before any dispatcher change, inspect why the eligible 2 and 3 December daily windows did not receive a turn under the deployed rotation and reproduce the live ordering in an isolated fixture. Keep the current scheduler and saved cursors. A production migration or canary still requires interactive approval.
+
+## Prior checkpoint — 5 December 2026, 16:02 IST
 
 ## Read-only GeM recovery reporting merged
 

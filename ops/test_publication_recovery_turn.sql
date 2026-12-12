@@ -222,4 +222,74 @@ BEGIN
     RAISE EXCEPTION 'First-page retry reservation did not reopen after the hour';
   END IF;
 END $retry$;
+
+-- Set tenderscope.fixture_continuation_candidate = 'on' on an isolated replay
+-- database after applying the candidate overlay to verify the proposed order.
+-- Reset the fixture once per sequence and let actual claims advance the streak.
+DO $interleaved_rotation$
+DECLARE
+  scenario record;
+  expected text;
+  selected jsonb;
+  candidate boolean := current_setting('tenderscope.fixture_continuation_candidate', true) IS NOT DISTINCT FROM 'on';
+BEGIN
+  FOR scenario IN SELECT * FROM (VALUES
+    ('uninterrupted', NULL::text, interval '29 hours', 11, NULL::jsonb, true),
+    ('light head', 'light_head', interval '29 hours', 11, NULL, candidate),
+    ('reconciliation at threshold', 'reconciliation_tick', interval '4 hours', 11, NULL, candidate),
+    ('below threshold', 'light_head', interval '3 hours 59 minutes 59 seconds', 11, NULL, false),
+    ('in backoff', 'light_head', interval '-30 minutes', 11, NULL, false),
+    ('no completed page', 'light_head', interval '29 hours', 0, NULL, false),
+    ('string page count', 'light_head', interval '29 hours', 11, '"11"', false),
+    ('overflowing page count', 'light_head', interval '29 hours', 11, '2147483648', false),
+    ('fractional page count', 'light_head', interval '29 hours', 11, '1.5', false)
+  ) AS scenarios(name, hourly_kind, older_eligible_for, older_pages, page_count_override, expect_older)
+  LOOP
+    DELETE FROM pg_temp.sync_jobs;
+    UPDATE pg_temp.sync_state SET state='{"discovery_streak":0}' WHERE key='queue_dispatch';
+    INSERT INTO pg_temp.sync_jobs(run_id, mode, dedupe_key, payload, cursor, stats, created_at, updated_at, available_at)
+    SELECT run.id, run.mode, j.name, jsonb_build_object('kind', j.kind, 'coverage_mode', 'daily_head'),
+      CASE WHEN j.pages IS NULL THEN '{}'::jsonb
+        ELSE jsonb_build_object('publication', jsonb_build_object('page', j.pages + 1)) END,
+      CASE WHEN j.name = 'fixture-older' AND scenario.page_count_override IS NOT NULL
+        THEN jsonb_build_object('publication_pages', scenario.page_count_override)
+        WHEN j.pages IS NULL THEN '{}'::jsonb
+        ELSE jsonb_build_object('publication_pages', j.pages) END,
+      now() - j.age, now() - j.idle, now() - j.eligible_for
+    FROM pg_temp.sync_runs run
+    CROSS JOIN (VALUES
+      ('fixture-latest', 'publication', 2, interval '16 hours', interval '2 hours', interval '1 hour'),
+      ('fixture-older', 'publication', scenario.older_pages, interval '64 hours', interval '30 hours', scenario.older_eligible_for),
+      ('fixture-discovery', 'discovery', NULL, interval '64 hours', interval '10 hours', interval '1 hour'),
+      ('fixture-hourly', scenario.hourly_kind, NULL, interval '1 hour', interval '5 minutes', interval '0')
+    ) AS j(name, kind, pages, age, idle, eligible_for)
+    WHERE j.kind IS NOT NULL;
+
+    FOREACH expected IN ARRAY ARRAY[
+      CASE WHEN scenario.hourly_kind IS NULL THEN 'fixture-latest' ELSE 'fixture-hourly' END,
+      CASE WHEN scenario.expect_older THEN 'fixture-older' ELSE 'fixture-latest' END,
+      'fixture-discovery'
+    ]
+    LOOP
+      selected := pg_temp.claim_sync_job('fixture-interleaved-rotation', 30);
+      IF selected->>'dedupe_key' IS DISTINCT FROM expected THEN
+        RAISE EXCEPTION 'Rotation case %, expected %, claimed %', scenario.name, expected, selected->>'dedupe_key';
+      END IF;
+      IF expected = 'fixture-older'
+        AND (selected#>>'{cursor,publication,page}')::integer IS DISTINCT FROM scenario.older_pages + 1 THEN
+        RAISE EXCEPTION 'Rotation case % changed the saved page', scenario.name;
+      END IF;
+      UPDATE pg_temp.sync_jobs SET state='succeeded' WHERE id=(selected->>'id')::uuid;
+    END LOOP;
+
+    IF NOT scenario.expect_older AND NOT EXISTS (
+      SELECT 1 FROM pg_temp.sync_jobs
+      WHERE dedupe_key='fixture-older' AND state='queued' AND available_at=now()-scenario.older_eligible_for
+        AND (cursor#>>'{publication,page}')::integer=scenario.older_pages + 1
+        AND updated_at=now()-interval '30 hours'
+    ) THEN
+      RAISE EXCEPTION 'Rotation case % changed the older queued job', scenario.name;
+    END IF;
+  END LOOP;
+END $interleaved_rotation$;
 ROLLBACK;
