@@ -43,6 +43,13 @@ SELECT
   count(*) FILTER (WHERE error_code = 'TIMEOUT') AS timeout_responses,
   count(*) FILTER (WHERE error_code IS NULL OR error_code NOT IN ('NETWORK_ERROR', 'TIMEOUT')) AS other_error_responses,
   count(*) FILTER (WHERE has_http_group) AS responses_with_http_status_group,
+  jsonb_build_object(
+    'source_unavailable', count(*) FILTER (WHERE has_http_group AND error_code = 'SOURCE_UNAVAILABLE'),
+    'rate_limited', count(*) FILTER (WHERE has_http_group AND error_code = 'RATE_LIMITED'),
+    'access_restricted', count(*) FILTER (WHERE has_http_group AND error_code = 'ACCESS_RESTRICTED'),
+    'other', count(*) FILTER (WHERE has_http_group AND coalesce(error_code, '') NOT IN
+      ('SOURCE_UNAVAILABLE', 'RATE_LIMITED', 'ACCESS_RESTRICTED'))
+  ) AS upstream_http_error_groups,
   count(invocation_elapsed_ms) AS responses_with_elapsed_time,
   min(invocation_elapsed_ms) AS min_invocation_elapsed_ms,
   max(invocation_elapsed_ms) AS max_invocation_elapsed_ms

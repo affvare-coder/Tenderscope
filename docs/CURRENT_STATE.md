@@ -1,4 +1,13 @@
-# Current state — 12 December 2026, 20:59 IST
+# Current state — 13 December 2026, 02:04 IST
+
+## Transport evidence separates upstream HTTP service failures
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds per-stage aggregate counts for upstream service unavailability, rate limiting, access restrictions and other HTTP observations. Each count requires an allowlisted HTTP status group and the named categories require an exact worker error code. The report exposes neither response bodies nor raw errors.
+- The retained six-hour sample contained 11 diagnostics. Nine were network failures with unknown underlying causes. Two session-header diagnostics recorded `SOURCE_UNAVAILABLE` with a 5xx status group. Neither rate limiting nor an access restriction appeared in that sample. The result is limited to retained responses and establishes no publication coverage.
+- At 02:04 IST the 13 December job had two attempts and zero completed pages. The 12 December job had 22 attempts and zero completed pages. The 1–13 December windows lack verified receipts. The 30 November receipt remains verified at 97 pages and 970 rows. The missed-bid count remains unknown.
+- The 20-response transport fixture, 52 recovery SQL checks, 170 repository tests and the build passed. Production still runs the baseline dispatcher. Both BOQ packs remain provisional. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified row count. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 12 December 2026, 20:59 IST
 
 ## Publication worker requires the source to confirm the page offset
 
