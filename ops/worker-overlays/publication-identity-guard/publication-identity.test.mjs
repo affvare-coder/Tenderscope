@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import test from 'node:test';
@@ -13,11 +14,14 @@ const now = Date.parse('2026-12-12T00:30:00Z');
 const observedAt = new Date(now).toISOString();
 const unknown = {bid_number: 'UNKNOWN-SOURCE-IDENTITY', listing_type: 'UNKNOWN', published_at: '2026-12-10T03:00:00Z'};
 const repeatedBid = {...unknown, bid_number: 'GEM/2026/B/123', listing_type: 'BID'};
+const anotherBid = {...repeatedBid, bid_number: 'GEM/2026/B/124'};
+const bidSetDigest = bids => createHash('sha256').update(bids.map(bid => bid.bid_number).sort().join('\n')).digest('hex');
 
-async function runPage(rows, saved = false) {
+async function runPage(rows, saved = false, previousBids) {
   const publication = {
     from: '2026-12-11T00:00:00Z', page: 2, previous: now, ordered: true, guard_version: 3,
   };
+  if (previousBids) publication.last_bid_set_digest = bidSetDigest(previousBids);
   if (saved) publication.pending = {
     rows, index: 0, observed_at: observedAt, done: true, next_page: null,
     boundary: {ordered: true, previous: now},
@@ -44,6 +48,32 @@ async function runPage(rows, saved = false) {
   return {outcome, before, checkpoint, finish, calls, requests};
 }
 
+for (const saved of [false, true]) {
+  test(`a replay of the preceding page holds the ${saved ? 'saved' : 'fetched'} cursor`, async () => {
+    const {outcome, before, checkpoint, finish, calls} =
+      await runPage([anotherBid, repeatedBid], saved, [repeatedBid, anotherBid]);
+    assert.equal(outcome.status, 'source_or_worker_failure');
+    assert.match(outcome.error, /^INCOMPLETE_SOURCE_PAGE:/);
+    assert.equal(outcome.diagnostic.stage, 'listing_parse');
+    assert.ok(!JSON.stringify(outcome).includes(bidSetDigest([repeatedBid, anotherBid])));
+    assert.equal(finish.p_status, 'retry');
+    assert.equal(finish.p_stats.publication_pages, before.stats.publication_pages);
+    assert.equal(finish.p_stats.records_scanned, before.stats.records_scanned);
+    assert.equal(finish.p_stats.publication_completed_at, undefined);
+    assert.deepEqual(checkpoint.p_cursor.publication, before.cursor.publication);
+    assert.equal(calls.some(([name]) => name === 'stage_sync_candidates'), false);
+  });
+}
+
+test('a page sharing only some normal bids with the preceding page can still advance', async () => {
+  const newBid = {...anotherBid, bid_number: 'GEM/2026/B/125'};
+  const {outcome, finish, calls} = await runPage([anotherBid, newBid], false, [repeatedBid, anotherBid]);
+  assert.equal(outcome.status, 'publication_completed');
+  assert.equal(finish.p_stats.publication_pages, 2);
+  const checkpoints = calls.filter(([name]) => name === 'checkpoint_sync_job');
+  assert.equal(checkpoints.at(-1)[1].p_cursor.publication.last_bid_set_digest, bidSetDigest([anotherBid, newBid]));
+});
+
 for (const [label, rows] of [
   ['unidentified bid identity', [unknown]],
   ['duplicate bid identity', [repeatedBid, {...repeatedBid}]],
@@ -66,10 +96,11 @@ for (const [label, rows] of [
 }
 
 test('a listing identified as a standalone RA remains excluded even without a normal bid number', async () => {
-  const {outcome, finish, requests} = await runPage([{...unknown, listing_type: 'RA'}]);
+  const {outcome, finish, calls, requests} = await runPage([{...unknown, listing_type: 'RA'}], false, [repeatedBid]);
   assert.equal(outcome.status, 'publication_completed');
   assert.equal(finish.p_status, 'succeeded');
   assert.equal(finish.p_stats.publication_excluded_ra_rows, 1);
+  assert.equal(calls.filter(([name]) => name === 'checkpoint_sync_job').at(-1)[1].p_cursor.publication.last_bid_set_digest, null);
   assert.equal(requests, 1);
 });
 

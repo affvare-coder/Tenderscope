@@ -1,4 +1,13 @@
-# Current state — 13 December 2026, 07:00 IST
+# Current state — 13 December 2026, 11:57 IST
+
+## Publication worker detects a replay of the preceding page
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds a digest of the normal bid identities to the existing publication cursor after committing a page. If the next fetched or saved page contains the same set, the worker retries at the same cursor without crediting the replay towards coverage. Row order does not affect this comparison. Partial overlap remains allowed and reverse-auction-only pages do not create a digest.
+- The previous candidate accepted the same bid set at the next offset in the fixtures. The amended overlay held both fetched and saved replays, preserved the counters and allowed a partially overlapping page through. This detects only a replay of the immediately preceding committed page after the candidate starts recording digests. The live evidence does not establish any historical replay.
+- At 11:57 IST the 13 December scan had 10 attempts and one completed page, with page 2 next. The 12 December scan had 23 attempts and zero pages. The retained sample recorded four session-header and two listing-header network failures. The 1–13 December windows lack verified receipts. The 30 November window still verifies at 97 pages and 970 rows. Missed bids remain unknown.
+- Clean overlay application, all 40 focused worker tests, 170 repository tests and the build passed. Live Supabase still runs worker v41 and the baseline dispatcher. Release requires interactive approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified row count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 13 December 2026, 07:00 IST
 
 ## Publication worker holds pages with repeated bid identities
 

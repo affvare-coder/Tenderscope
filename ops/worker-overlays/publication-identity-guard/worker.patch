@@ -80,11 +80,12 @@ index fddc423..45da766 100644
      return { laneId: lane.id, page, rows: data.docs.map(doc => normalizeListing(doc, { lane, sourceUrl: `${GEM_BASE}/${query.sessionPage}`, fetchedAt: observedAt, timestampSemantics: options.timestampSemantics ?? 'gem_display_ist' })), rawCount: data.docs.length, total: data.total, totalPages: Math.ceil(data.total / pageSize), nextPage: complete ? null : page + 1, complete, done: complete, observedAt };
    }
 diff --git a/worker/publication.mjs b/worker/publication.mjs
-index 8f8eca7..7e9cd5f 100644
+index 8f8eca7..8f36a8a 100644
 --- a/worker/publication.mjs
 +++ b/worker/publication.mjs
-@@ -1,6 +1,23 @@
+@@ -1,6 +1,36 @@
  import {GemError} from './gem.mjs';
++import {sha256} from './documents.mjs';
 
 -export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',term:'',status:'ongoing_bids'};
 +export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',term:'',status:'ongoing_bids',strictPublicationPage:true};
@@ -105,10 +106,22 @@ index 8f8eca7..7e9cd5f 100644
 +  });
 + }
 +}
++
++export async function publicationBidSetDigest(rows, previousDigest){
++ const identities=rows.filter(row=>!standaloneRa(row)).map(row=>row.bid_number).sort();
++ if(!identities.length)return null;
++ const digest=await sha256(new TextEncoder().encode(identities.join('\n')));
++ if(digest===previousDigest){
++  throw new GemError('INCOMPLETE_SOURCE_PAGE','GeM publication returned the preceding page of bids; retain cursor',{
++   retryable:true,sourceStage:'listing_parse',
++  });
++ }
++ return digest;
++}
 
  // A cutoff is valid only while the source's latest-publication ordering is
  // proved by every included bid date in every page. Unknown/out-of-order dates make
-@@ -10,7 +27,8 @@ export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',te
+@@ -10,7 +40,8 @@ export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',te
  export function publicationBoundary(rows,{from,observedAt,previous=null,ordered=true}={}){
   const cutoff=Date.parse(from),observed=Date.parse(observedAt);
   if(!Number.isFinite(cutoff)||!Number.isFinite(observed)||cutoff>observed)throw new GemError('INVALID_WINDOW','Invalid publication recovery window');
@@ -119,7 +132,7 @@ index 8f8eca7..7e9cd5f 100644
   const valid=dates.every((date,i)=>Number.isFinite(date)
    &&(i===0?(previous===null||date<=previous):date<=dates[i-1]));
 diff --git a/worker/sync.mjs b/worker/sync.mjs
-index 131bae5..7a7eb09 100644
+index 131bae5..b9c5398 100644
 --- a/worker/sync.mjs
 +++ b/worker/sync.mjs
 @@ -5,7 +5,7 @@ import {parseBoqCsv,PRODUCT_PARSER_VERSION,PDF_PRODUCT_PARSER_VERSION} from './p
@@ -127,16 +140,23 @@ index 131bae5..7a7eb09 100644
  import {documentFailurePolicy} from './retry-policy.mjs';
  import {checkExpiry} from './retention.mjs';
 -import {PUBLICATION_LANE,publicationBoundary} from './publication.mjs';
-+import {PUBLICATION_LANE,assertPublicationIdentities,publicationBoundary} from './publication.mjs';
++import {PUBLICATION_LANE,assertPublicationIdentities,publicationBidSetDigest,publicationBoundary} from './publication.mjs';
  import {runCadenceSlice} from './cadence.mjs';
 
  export function bidPatch(row, verdict) {
-@@ -199,12 +199,15 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -194,17 +194,23 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+    }
+    while(hasTime()){
+     publicationPage=sweep.page;
++    let bidSetDigest;
+     if(!sweep.pending){
+      publicationStage='listing';
       const page=await gem.getPage(PUBLICATION_LANE,sweep.page);
       publicationStage='listing_parse';
       if(sweep.page===1&&page.rawCount===0)throw new GemError('PUBLICATION_SOURCE_EMPTY','Official unfiltered open-bid index is empty; publication coverage requires review');
 -     stats.last_gem_contact=page.observedAt;stats.records_scanned+=page.rawCount;
       const boundary=publicationBoundary(page.rows,{...sweep,observedAt:page.observedAt});
++     bidSetDigest=await publicationBidSetDigest(page.rows,sweep.last_bid_set_digest);
 +     stats.last_gem_contact=page.observedAt;stats.records_scanned+=page.rawCount;
       sweep.pending={rows:page.rows,index:0,observed_at:page.observedAt,
        done:page.complete||boundary.beforeWindow,next_page:page.nextPage,boundary};
@@ -145,10 +165,19 @@ index 131bae5..7a7eb09 100644
 +    }else{
 +     // Recheck pending pages written by earlier worker revisions before resuming.
 +     assertPublicationIdentities(sweep.pending.rows);
++     bidSetDigest=await publicationBidSetDigest(sweep.pending.rows,sweep.last_bid_set_digest);
      }
      const pending=sweep.pending,context=await pageContext(pending.rows.slice(pending.index));
      while(pending.index<pending.rows.length&&hasTime()){
-@@ -483,9 +486,16 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -225,6 +231,7 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+     await checkpoint();
+     if(pending.index<pending.rows.length)break;
+     sweep.previous=pending.boundary.previous;sweep.ordered=pending.boundary.ordered;
++    sweep.last_bid_set_digest=bidSetDigest;
+     stats.publication_pages=(stats.publication_pages||0)+1;
+     stats.publication_order_verified=sweep.ordered;stats.publication_window_start=sweep.from;
+     stats.publication_excluded_ra_rows=(stats.publication_excluded_ra_rows||0)+(pending.boundary.excludedRaRows||0);
+@@ -483,9 +490,16 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
     stage:publicationSourceStages.has(error?.sourceStage)?error.sourceStage:publicationStage,
     page:Number.isSafeInteger(publicationPage)&&publicationPage>0?publicationPage:null,
     elapsed_ms:Math.max(0,clock()-started),
