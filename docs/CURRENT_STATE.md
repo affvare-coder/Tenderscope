@@ -1,4 +1,13 @@
-# Current state — 13 December 2026, 22:03 IST
+# Current state — 14 December 2026, 03:06 IST
+
+## Worker resumes a checkpointed GeM recovery handoff
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) resumes an interrupted daily publication handoff from its saved unordered recovery boundary before fetching another GeM page. A deferral response requires acknowledgement of both the recovery-lane handoff and the retry finish. Jobs already assigned to the recovery lane retain their saved page and continue normally.
+- The previous worker could bypass the saved handoff on retry. The fixture now confirms the same cursor and counters are preserved, and a rejected handoff or finish produces a worker failure without fetching or reporting deferral. The live read-only check found 34 queued or running recovery jobs and no pending handoffs matching this case. All 48 focused worker tests, 170 repository tests and the build passed.
+- At 03:05 IST the 14 December job had three attempts and zero completed pages. The 13 December job had one completed page after 15 attempts. No 1–14 December window has a verified receipt. The 30 November receipt still verifies at 97 completed pages and 970 rows. The missed-bid count remains unknown. The retained sample showed three session-header and two listing-header network errors.
+- Live Supabase still runs the baseline dispatcher. Production release requires interactive approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified BOQ count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 13 December 2026, 22:03 IST
 
 ## Publication completion requires database acknowledgement
 

@@ -132,7 +132,7 @@ index 8f8eca7..8f36a8a 100644
   const valid=dates.every((date,i)=>Number.isFinite(date)
    &&(i===0?(previous===null||date<=previous):date<=dates[i-1]));
 diff --git a/worker/sync.mjs b/worker/sync.mjs
-index 131bae5..f9aa947 100644
+index 131bae5..37e862b 100644
 --- a/worker/sync.mjs
 +++ b/worker/sync.mjs
 @@ -5,7 +5,7 @@ import {parseBoqCsv,PRODUCT_PARSER_VERSION,PDF_PRODUCT_PARSER_VERSION} from './p
@@ -144,26 +144,32 @@ index 131bae5..f9aa947 100644
  import {runCadenceSlice} from './cadence.mjs';
 
  export function bidPatch(row, verdict) {
-@@ -188,23 +188,37 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -188,23 +188,44 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
     }
     cursor.publication||={from:job.payload.window_start,page:1,previous:null,ordered:true,guard_version:3};
     const sweep=cursor.publication;
 -   if(sweep.complete){
 -    if(job.payload.kind==='publication_recovery')await db.rpc('record_publication_recovery',{p_job_id:job.id,p_lease_token:job.lease_token,p_action:'complete'});
 -    await finish('succeeded');await db.rpc('refresh_sync_health');return {status:'publication_completed',stats};
--   }
-+   const completePublication=async()=>{
-+    const recoveryAcknowledged=job.payload.kind!=='publication_recovery'
-+     || await db.rpc('record_publication_recovery',{p_job_id:job.id,p_lease_token:job.lease_token,p_action:'complete'})===true;
-+    if(!recoveryAcknowledged||await finish('succeeded')!==true){
++   const finalizePublication=async(status,outcome,recoveryAction)=>{
++    const recoveryAcknowledged=!recoveryAction
++     || await db.rpc('record_publication_recovery',{p_job_id:job.id,p_lease_token:job.lease_token,p_action:recoveryAction})===true;
++    if(!recoveryAcknowledged||await finish(status)!==true){
 +     return {status:'source_or_worker_failure',error:'PUBLICATION_WORKER_ERROR',diagnostic:{
 +      stage:'page_commit',page:publicationPage,elapsed_ms:Math.max(0,clock()-started),
 +     }};
 +    }
 +    const healthRefreshPending=await db.rpc('refresh_sync_health').then(()=>false,()=>true);
-+    return {status:'publication_completed',stats,...(healthRefreshPending?{health_refresh_pending:true}:{})};
++    return {status:outcome,stats,...(healthRefreshPending?{health_refresh_pending:true}:{})};
 +   };
++   const completePublication=()=>finalizePublication('succeeded','publication_completed',
++    job.payload.kind==='publication_recovery'?'complete':undefined);
 +   if(sweep.complete)return await completePublication();
++   // Recover an interrupted handoff using the already checkpointed next page.
++   if(job.payload.kind==='publication'&&sweep.ordered===false&&!sweep.pending
++      &&sweep.recovery_boundary&&stats.publication_coverage_status==='RECOVERY_REQUIRED'){
++    return await finalizePublication('retry','publication_recovery_deferred','defer');
+    }
     while(hasTime()){
      publicationPage=sweep.page;
 +    let bidSetDigest;
@@ -187,7 +193,7 @@ index 131bae5..f9aa947 100644
      }
      const pending=sweep.pending,context=await pageContext(pending.rows.slice(pending.index));
      while(pending.index<pending.rows.length&&hasTime()){
-@@ -225,6 +239,7 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -225,6 +246,7 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
      await checkpoint();
      if(pending.index<pending.rows.length)break;
      sweep.previous=pending.boundary.previous;sweep.ordered=pending.boundary.ordered;
@@ -195,7 +201,15 @@ index 131bae5..f9aa947 100644
      stats.publication_pages=(stats.publication_pages||0)+1;
      stats.publication_order_verified=sweep.ordered;stats.publication_window_start=sweep.from;
      stats.publication_excluded_ra_rows=(stats.publication_excluded_ra_rows||0)+(pending.boundary.excludedRaRows||0);
-@@ -240,9 +255,7 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -233,16 +255,12 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+      sweep.recovery_boundary={max_date:new Date(pending.boundary.maxDate).toISOString(),observed_at:pending.observed_at};
+      stats.publication_coverage_status='RECOVERY_REQUIRED';
+      await checkpoint();
+-     if(!await db.rpc('record_publication_recovery',{p_job_id:job.id,p_lease_token:job.lease_token,p_action:'defer'}))throw new Error('recovery_handoff_not_saved');
+-     await finish('retry');await db.rpc('refresh_sync_health');
+-     return {status:'publication_recovery_deferred',stats};
++     return await finalizePublication('retry','publication_recovery_deferred','defer');
+     }
      if(done){sweep.complete=true;stats.publication_completed_at=observed();
       stats.publication_coverage_status=pending.boundary.ordered?'COMPLETE_ORDERED_WINDOW':'COMPLETE_SOURCE_END';
       await checkpoint();
@@ -206,7 +220,7 @@ index 131bae5..f9aa947 100644
      await checkpoint();
     }
     await finish('retry');return {status:'publication_checkpointed',stats};
-@@ -483,9 +496,16 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -483,9 +501,16 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
     stage:publicationSourceStages.has(error?.sourceStage)?error.sourceStage:publicationStage,
     page:Number.isSafeInteger(publicationPage)&&publicationPage>0?publicationPage:null,
     elapsed_ms:Math.max(0,clock()-started),

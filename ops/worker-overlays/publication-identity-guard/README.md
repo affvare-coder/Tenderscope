@@ -8,6 +8,8 @@ The worker also compares the normal bid identities with the immediately precedin
 
 Publication completion is reported only after the database acknowledges it. Publication recovery also requires acknowledgement of the recovery completion. A rejected write returns a redacted worker failure without a second write under the same lease. An acknowledged completion survives a failed health refresh, with a separate pending-refresh flag.
 
+A daily job with an already checkpointed unordered recovery boundary retries the queue handoff before fetching another page. The worker reports deferral only after both the handoff and retry finish are acknowledged. A job already in the recovery lane continues from its saved page.
+
 Fresh publication fetches must also return the expected number of rows for the requested offset and advertised total. A short intermediate page, empty continuation or inconsistent final page stays on the current cursor. A correctly sized final page can be shorter than the configured page size. Saved pages from v41 do not carry the advertised total, so this check applies when fetching a page. Other search lanes continue to use their existing pagination checks.
 
 Normal publication listing responses must supply a nonnegative integer source offset, as a number or a digit string, that matches the requested offset. A missing or invalid offset produces `PAGINATION_MISMATCH` before staging rows. Confirm the source offset field on the first successful live publication response during release review.

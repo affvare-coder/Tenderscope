@@ -8,11 +8,16 @@ assert.ok(workerPath, 'Set TENDERSCOPE_TEST_WORKER_DIR to the worker directory')
 const {runWorker} = await import(pathToFileURL(resolve(workerPath, 'sync.mjs')));
 const now = Date.parse('2026-12-13T16:30:00Z');
 
-async function complete({saved = false, kind = 'publication', rejected, refreshFails = false} = {}) {
+async function complete({saved = false, deferred = false, kind = 'publication', rejected, refreshFails = false} = {}) {
   const job = {id: 'job', lease_token: 'lease', attempts: 0, payload: {kind},
     cursor: {publication: {page: saved ? null : 2, from: '2026-12-12T00:00:00Z',
       ordered: true, guard_version: 3, complete: saved}},
     stats: {publication_pages: 1, records_scanned: 10}};
+  if (deferred) {
+    job.cursor.publication.ordered = false;
+    job.cursor.publication.recovery_boundary = {max_date:'2026-12-11T00:00:00Z'};
+    job.stats.publication_coverage_status = 'RECOVERY_REQUIRED';
+  }
   const calls = [];
   const db = {async rpc(name, args) {
     calls.push([name, structuredClone(args)]);
@@ -23,6 +28,7 @@ async function complete({saved = false, kind = 'publication', rejected, refreshF
   const gemClient = {
     exportState: () => undefined,
     async getPage() {
+      calls.push(['listing_fetch']);
       return {rows: [{listing_type: 'RA'}], observedAt: new Date(now).toISOString(),
         rawCount: 1, nextPage: null, complete: true};
     },
@@ -56,4 +62,35 @@ test('a health refresh failure does not mask acknowledged publication completion
   assert.equal(outcome.status, 'publication_completed');
   assert.equal(outcome.health_refresh_pending, true);
   assert.deepEqual(calls.filter(([name]) => name === 'finish_sync_job').map(([, args]) => args.p_status), ['succeeded']);
+});
+
+test('a saved recovery handoff resumes before making another GeM request', async () => {
+  const {outcome, calls} = await complete({deferred: true});
+  assert.equal(outcome.status, 'publication_recovery_deferred');
+  assert.equal(outcome.stats.publication_pages, 1);
+  assert.equal(outcome.stats.records_scanned, 10);
+  assert.deepEqual(calls.map(([name]) => name), [
+    'claim_sync_job', 'record_publication_recovery', 'finish_sync_job', 'refresh_sync_health',
+  ]);
+  assert.equal(calls[1][1].p_action, 'defer');
+  assert.equal(calls[2][1].p_status, 'retry');
+});
+
+for (const rejected of ['record_publication_recovery', 'finish_sync_job']) {
+  test(`a rejected handoff at ${rejected} reports a worker failure`, async () => {
+    const {outcome, calls} = await complete({deferred:true, rejected});
+    assert.equal(outcome.status, 'source_or_worker_failure');
+    assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
+    assert.equal(outcome.diagnostic.stage, 'page_commit');
+    assert.ok(!calls.some(([name]) => name === 'listing_fetch' || name === 'refresh_sync_health'));
+    assert.equal(calls.filter(([name]) => name === 'finish_sync_job').length, rejected === 'finish_sync_job' ? 1 : 0);
+  });
+}
+
+test('an already deferred recovery job continues its saved page', async () => {
+  const {outcome, calls} = await complete({deferred:true, kind:'publication_recovery'});
+  assert.equal(outcome.status, 'publication_completed');
+  assert.ok(calls.some(([name]) => name === 'listing_fetch'));
+  assert.deepEqual(calls.filter(([name]) => name === 'record_publication_recovery')
+    .map(([, args]) => args.p_action), ['complete']);
 });
