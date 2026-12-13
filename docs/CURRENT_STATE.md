@@ -1,4 +1,13 @@
-# Current state — 13 December 2026, 02:04 IST
+# Current state — 13 December 2026, 07:00 IST
+
+## Publication worker holds pages with repeated bid identities
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) treats repeated normal bid identities within a fetched or saved publication page as `INCOMPLETE_SOURCE_PAGE`. The worker retries at the same cursor, retains its counters and emits no coverage receipt for that page. The error excludes the bid ID. This check applies within one page and keeps standalone reverse auctions excluded from the bid identity check.
+- The previous candidate failed both repeat-bid fixtures. The amended overlay passed all 37 focused worker tests, 170 repository tests and the build. It applied cleanly to the Project A v41 bundle. No pending publication pages were present in the read-only live check, so the fixtures do not establish a historical duplicate-page incident.
+- At about 07:00 IST, the 13 December scan had one completed page after seven attempts. The 12 December scan still had zero completed pages after 22 attempts. The retained sample included eight listing-header network errors. The 1–13 December windows lack verified coverage. The 30 November window remains verified at 97 pages and 970 rows. The missed-bid count remains unknown.
+- Live Project A still runs v41 and the baseline dispatcher. Release requires interactive approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified row count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 13 December 2026, 02:04 IST
 
 ## Transport evidence separates upstream HTTP service failures
 

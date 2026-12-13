@@ -12,6 +12,7 @@ const {publicationBoundary} = await load('publication.mjs');
 const now = Date.parse('2026-12-12T00:30:00Z');
 const observedAt = new Date(now).toISOString();
 const unknown = {bid_number: 'UNKNOWN-SOURCE-IDENTITY', listing_type: 'UNKNOWN', published_at: '2026-12-10T03:00:00Z'};
+const repeatedBid = {...unknown, bid_number: 'GEM/2026/B/123', listing_type: 'BID'};
 
 async function runPage(rows, saved = false) {
   const publication = {
@@ -43,14 +44,17 @@ async function runPage(rows, saved = false) {
   return {outcome, before, checkpoint, finish, calls, requests};
 }
 
-for (const saved of [false, true]) {
-  test(`an unidentified ${saved ? 'saved' : 'fetched'} listing holds the current page`, async () => {
-    const {outcome, before, checkpoint, finish, calls, requests} = await runPage([unknown], saved);
+for (const [label, rows] of [
+  ['unidentified bid identity', [unknown]],
+  ['duplicate bid identity', [repeatedBid, {...repeatedBid}]],
+]) {
+  for (const saved of [false, true]) test(`${label} holds the current ${saved ? 'saved' : 'fetched'} page`, async () => {
+    const {outcome, before, checkpoint, finish, calls, requests} = await runPage(rows, saved);
     assert.equal(outcome.status, 'source_or_worker_failure');
     assert.match(outcome.error, /^INCOMPLETE_SOURCE_PAGE:/);
     assert.equal(outcome.diagnostic.stage, 'listing_parse');
     assert.equal(outcome.diagnostic.page, 2);
-    assert.ok(!JSON.stringify(outcome).includes(unknown.bid_number));
+    assert.ok(!JSON.stringify(outcome).includes(rows[0].bid_number));
     assert.equal(finish.p_status, 'retry');
     assert.equal(finish.p_stats.publication_pages, before.stats.publication_pages);
     assert.equal(finish.p_stats.records_scanned, before.stats.records_scanned);
@@ -71,10 +75,12 @@ test('a listing identified as a standalone RA remains excluded even without a no
 
 test('valid older bids can still establish a cutoff and RA dates do not affect it', () => {
   const result = publicationBoundary([
-    {bid_number:'GEM/2026/B/123', published_at:'2026-12-10T03:00:00Z'},
+    repeatedBid,
+    {bid_number:'GEM/2026/B/124', published_at:'2026-12-10T03:00:00Z'},
+    {...repeatedBid, listing_type:'RA'},
     {bid_number:'GEM/2026/R/456', published_at:observedAt},
   ], {from:'2026-12-11T00:00:00Z', observedAt});
   assert.equal(result.ordered, true);
   assert.equal(result.beforeWindow, true);
-  assert.equal(result.excludedRaRows, 1);
+  assert.equal(result.excludedRaRows, 2);
 });

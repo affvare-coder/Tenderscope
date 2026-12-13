@@ -80,10 +80,10 @@ index fddc423..45da766 100644
      return { laneId: lane.id, page, rows: data.docs.map(doc => normalizeListing(doc, { lane, sourceUrl: `${GEM_BASE}/${query.sessionPage}`, fetchedAt: observedAt, timestampSemantics: options.timestampSemantics ?? 'gem_display_ist' })), rawCount: data.docs.length, total: data.total, totalPages: Math.ceil(data.total / pageSize), nextPage: complete ? null : page + 1, complete, done: complete, observedAt };
    }
 diff --git a/worker/publication.mjs b/worker/publication.mjs
-index 8f8eca7..0026298 100644
+index 8f8eca7..7e9cd5f 100644
 --- a/worker/publication.mjs
 +++ b/worker/publication.mjs
-@@ -1,6 +1,15 @@
+@@ -1,6 +1,23 @@
  import {GemError} from './gem.mjs';
 
 -export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',term:'',status:'ongoing_bids'};
@@ -91,8 +91,16 @@ index 8f8eca7..0026298 100644
 +const standaloneRa=row=>row?.listing_type==='RA'||/^GEM\/\d{4}\/R\/\d+$/i.test(row?.bid_number||'')||[2,5].includes(Number(row?.bid_type));
 +
 +export function assertPublicationIdentities(rows){
-+ if(!Array.isArray(rows)||rows.some(row=>!standaloneRa(row)&&!/^GEM\/\d{4}\/B\/\d+$/.test(row?.bid_number||''))){
-+  throw new GemError('INCOMPLETE_SOURCE_PAGE','GeM publication page contains an unidentified listing; retain cursor',{
++ const seen=new Set();
++ const valid=Array.isArray(rows)&&rows.every(row=>{
++  if(standaloneRa(row))return true;
++  const bid=row?.bid_number;
++  if(typeof bid!=='string'||!/^GEM\/\d{4}\/B\/\d+$/.test(bid)||seen.has(bid))return false;
++  seen.add(bid);
++  return true;
++ });
++ if(!valid){
++  throw new GemError('INCOMPLETE_SOURCE_PAGE','GeM publication page contains an unidentified or repeated bid; retain cursor',{
 +   retryable:true,sourceStage:'listing_parse',
 +  });
 + }
@@ -100,7 +108,7 @@ index 8f8eca7..0026298 100644
 
  // A cutoff is valid only while the source's latest-publication ordering is
  // proved by every included bid date in every page. Unknown/out-of-order dates make
-@@ -10,7 +19,8 @@ export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',te
+@@ -10,7 +27,8 @@ export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',te
  export function publicationBoundary(rows,{from,observedAt,previous=null,ordered=true}={}){
   const cutoff=Date.parse(from),observed=Date.parse(observedAt);
   if(!Number.isFinite(cutoff)||!Number.isFinite(observed)||cutoff>observed)throw new GemError('INVALID_WINDOW','Invalid publication recovery window');
