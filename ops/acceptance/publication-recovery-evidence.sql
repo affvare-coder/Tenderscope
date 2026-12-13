@@ -26,8 +26,16 @@ WITH report_clock AS (
       AND (raw.scanned IS NULL OR parsed.records_scanned IS NOT NULL) AS counters_valid,
     ((j.stats -> 'publication_order_verified') IS NOT DISTINCT FROM 'true'::jsonb) AS order_preserved,
     j.stats ->> 'publication_coverage_status' AS coverage_status,
+    parsed.receipt_start,
+    (parsed.receipt_start < j.created_at AND (
+      parsed.receipt_start = parsed.requested_start
+      -- Archived daily jobs omit the payload window. The enqueue function
+      -- fixes it at 26 hours before the job timestamp.
+      OR (j.payload ? '__archived' AND NOT (j.payload ? 'window_start')
+        AND parsed.receipt_start = j.created_at - interval '26 hours')
+    )) IS TRUE AS window_start_verified,
     CASE
-      WHEN j.stats ->> 'publication_completed_at' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+      WHEN j.stats ->> 'publication_completed_at' ~ raw.timestamp_pattern
         AND pg_input_is_valid(j.stats ->> 'publication_completed_at', 'timestamp with time zone')
       THEN (j.stats ->> 'publication_completed_at')::timestamptz
     END AS completed_at,
@@ -36,7 +44,9 @@ WITH report_clock AS (
   JOIN public.sync_jobs j ON j.dedupe_key = 'publication-head:' || to_char(d.publication_day, 'YYYY-MM-DD')
   CROSS JOIN LATERAL (
     SELECT j.cursor #> '{publication,page}' AS page,
-      j.stats -> 'publication_pages' AS pages, j.stats -> 'records_scanned' AS scanned
+      j.stats -> 'publication_pages' AS pages, j.stats -> 'records_scanned' AS scanned,
+      j.stats ->> 'publication_window_start' AS receipt_start, j.payload ->> 'window_start' AS requested_start,
+      '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$' AS timestamp_pattern
   ) raw
   CROSS JOIN LATERAL (
     SELECT
@@ -45,7 +55,13 @@ WITH report_clock AS (
       CASE WHEN jsonb_typeof(raw.pages) = 'number' AND raw.pages::text ~ '^[0-9]+$'
         AND pg_input_is_valid(raw.pages::text, 'integer') THEN raw.pages::text::integer END AS completed_pages,
       CASE WHEN jsonb_typeof(raw.scanned) = 'number' AND raw.scanned::text ~ '^[0-9]+$'
-        AND pg_input_is_valid(raw.scanned::text, 'integer') THEN raw.scanned::text::integer END AS records_scanned
+        AND pg_input_is_valid(raw.scanned::text, 'integer') THEN raw.scanned::text::integer END AS records_scanned,
+      CASE WHEN raw.receipt_start ~ raw.timestamp_pattern
+        AND pg_input_is_valid(raw.receipt_start, 'timestamp with time zone')
+        THEN raw.receipt_start::timestamptz END AS receipt_start,
+      CASE WHEN raw.requested_start ~ raw.timestamp_pattern
+        AND pg_input_is_valid(raw.requested_start, 'timestamp with time zone')
+        THEN raw.requested_start::timestamptz END AS requested_start
   ) parsed
   WHERE j.payload ->> 'kind' = 'publication'
 ), classified_jobs AS (
@@ -53,6 +69,7 @@ WITH report_clock AS (
     j.state = 'succeeded'
     AND j.coverage_status = 'COMPLETE_ORDERED_WINDOW'
     AND j.order_preserved
+    AND j.window_start_verified
     AND j.completed_at BETWEEN j.created_at AND statement_timestamp()
     AND j.coverage_errors = '0'::jsonb
     AND j.counters_valid AND j.completed_pages > 0 AND j.records_scanned > 0
@@ -81,6 +98,8 @@ SELECT
   j.records_scanned,
   j.order_preserved,
   COALESCE(j.verified_ordered_window, false) AS verified_ordered_window,
+  CASE WHEN j.verified_ordered_window THEN j.receipt_start END AS verified_window_start,
+  CASE WHEN j.verified_ordered_window THEN j.completed_at END AS verified_receipt_completed_at,
   CASE
     WHEN j.verified_ordered_window THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
     WHEN j.id IS NULL THEN 'DAILY_JOB_RECORD_MISSING'

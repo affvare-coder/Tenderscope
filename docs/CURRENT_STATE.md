@@ -1,4 +1,13 @@
-# Current state — 13 December 2026, 11:57 IST
+# Current state — 13 December 2026, 16:59 IST
+
+## Recovery evidence binds ordered receipts to their publication windows
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) verifies the start recorded in an ordered receipt against the requested start. Archived daily jobs whose original payload no longer carries that field must match the enqueue function's 26-hour lookback. Missing, malformed or mismatched starts leave the result provisional. The report returns the start and receipt completion timestamp only for verified rows. Completion time records the receipt timing and does not imply end-of-day coverage.
+- Project A's 30 November job still verifies at 97 pages and 970 rows. Its recorded start was 28 November at 23:00 IST, and its receipt completed on 30 November at 05:08 IST. All 14 archived ordered receipt records had a start exactly 26 hours before their job timestamp.
+- At about 16:57 IST, the 13 December scan was on page 2 after completing one page in 12 attempts. The 12 December job advanced to page 2 after 24 attempts. All 1–13 December windows remain provisional and the missed-bid count remains unknown. The retained sample logged three session-header and three listing-header network errors.
+- All 60 read-only PostgreSQL checks, 170 repository tests and the build passed. Production still runs the baseline dispatcher. Both BOQ packs remain provisional. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified BOQ count. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 13 December 2026, 11:57 IST
 
 ## Publication worker detects a replay of the preceding page
 

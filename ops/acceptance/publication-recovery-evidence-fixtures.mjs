@@ -38,15 +38,18 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
       ELSE fixture_clock.at
     END AS available_at,
     fixture_clock.at AS updated_at,
-    '{"kind":"publication"}'::jsonb AS payload,
+    jsonb_build_object('kind','publication','window_start', start_at) AS payload,
     CASE WHEN id IN (13, 14) THEN '{}'::jsonb
       ELSE jsonb_build_object('publication',jsonb_build_object('page',CASE WHEN pages=0 THEN 1 ELSE 3 END))
     END AS cursor,
     jsonb_strip_nulls(
       '{"publication_order_verified":true,"publication_coverage_status":"COMPLETE_ORDERED_WINDOW","publication_completed_at":"2026-12-05T08:00:00.000Z","coverage_errors":0}'::jsonb
-      || jsonb_build_object('publication_pages', pages, 'records_scanned', pages * 10) || patch
+      || jsonb_build_object('publication_pages', pages, 'records_scanned', pages * 10,
+        'publication_window_start', start_at) || patch
     ) AS stats
   FROM cases CROSS JOIN fixture_clock CROSS JOIN fixture_day
+  CROSS JOIN LATERAL (SELECT ((day - id + time '01:00') AT TIME ZONE 'Asia/Kolkata')
+    - interval '26 hours' AS start_at) windows
 ), fixture_failures AS (
   SELECT job_id, 1 AS attempt, fixture_clock.at - interval '2 minutes' AS recorded_at,
     fixture_clock.at + interval '30 minutes' AS retry_at, 'NETWORK_ERROR:fixture'::text AS error
@@ -65,6 +68,31 @@ ${reportAt('(SELECT at FROM fixture_clock)')}
   FROM fixture_jobs j JOIN receipt_time_cases c ON c.job_id = j.id
 ), receipt_times AS (
 ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'receipt_time_jobs')}
+), window_cases(id, archived, keep_request, start_offset, bad_start, expected) AS (
+  VALUES
+    (1, false, true, interval '-26 hours', NULL::text, true),
+    (2, false, true, interval '-25 hours', NULL, false),
+    (3, false, true, NULL, NULL, false),
+    (4, false, true, NULL, '2026-02-30T00:00:00Z', false),
+    (5, true, false, interval '-26 hours', NULL, true),
+    (6, true, false, interval '-25 hours', NULL, false),
+    (7, false, false, interval '-26 hours', NULL, false),
+    (8, false, true, interval '1 minute', NULL, false)
+), window_jobs AS (
+  SELECT j.id, j.dedupe_key, 'succeeded'::text AS state, j.attempts, j.failure_streak,
+    j.created_at, j.available_at, j.updated_at,
+    ('{"kind":"publication"}'::jsonb
+      || CASE WHEN c.archived THEN '{"__archived":"synthetic"}'::jsonb ELSE '{}'::jsonb END
+      || CASE WHEN c.keep_request THEN jsonb_build_object('window_start', j.created_at +
+           CASE WHEN c.id = 8 THEN c.start_offset ELSE interval '-26 hours' END)
+         ELSE '{}'::jsonb END) AS payload,
+    j.cursor, j.stats || jsonb_build_object('publication_order_verified', true,
+      'publication_coverage_status', 'COMPLETE_ORDERED_WINDOW', 'coverage_errors', 0,
+      'publication_completed_at', clock.at,
+      'publication_window_start', coalesce(to_jsonb(c.bad_start), to_jsonb(j.created_at + c.start_offset))) AS stats
+  FROM fixture_jobs j JOIN window_cases c ON c.id=j.id CROSS JOIN fixture_clock clock
+), window_report AS (
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'window_jobs')}
 ), counter_cases(job_id, stat_patch, patched_cursor, expected_pages, expected_scanned, expected_page, expected_scope) AS (
   VALUES
     (1, '{"publication_pages":"2"}'::jsonb, '{}'::jsonb, NULL::int, 20, NULL::int, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
@@ -185,6 +213,13 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candida
       THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW' ELSE 'PROVISIONAL_PARTIAL_PROGRESS' END)
   FROM receipt_time_cases c CROSS JOIN fixture_day
   LEFT JOIN receipt_times a ON a.publication_day = day - c.job_id
+  UNION ALL
+  SELECT a.verified_ordered_window IS NOT DISTINCT FROM c.expected
+    AND a.verified_window_start IS NOT DISTINCT FROM
+      (CASE WHEN c.expected THEN j.created_at + c.start_offset END)
+    AND a.verified_receipt_completed_at IS NOT DISTINCT FROM (CASE WHEN c.expected THEN clock.at END)
+  FROM window_cases c JOIN fixture_jobs j ON j.id = c.id CROSS JOIN fixture_day CROSS JOIN fixture_clock clock
+  LEFT JOIN window_report a ON a.publication_day = day - c.id
   UNION ALL
   SELECT NOT a.verified_ordered_window
     AND a.completed_pages IS NOT DISTINCT FROM c.expected_pages
