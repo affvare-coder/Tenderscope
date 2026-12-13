@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import test from 'node:test';
+
+const workerPath = process.env.TENDERSCOPE_TEST_WORKER_DIR;
+assert.ok(workerPath, 'Set TENDERSCOPE_TEST_WORKER_DIR to the worker directory');
+const {runWorker} = await import(pathToFileURL(resolve(workerPath, 'sync.mjs')));
+const now = Date.parse('2026-12-13T16:30:00Z');
+
+async function complete({saved = false, kind = 'publication', rejected, refreshFails = false} = {}) {
+  const job = {id: 'job', lease_token: 'lease', attempts: 0, payload: {kind},
+    cursor: {publication: {page: saved ? null : 2, from: '2026-12-12T00:00:00Z',
+      ordered: true, guard_version: 3, complete: saved}},
+    stats: {publication_pages: 1, records_scanned: 10}};
+  const calls = [];
+  const db = {async rpc(name, args) {
+    calls.push([name, structuredClone(args)]);
+    if (name === 'claim_sync_job') return job;
+    if (name === 'refresh_sync_health' && refreshFails) throw new Error('fixture private error');
+    return name !== rejected;
+  }};
+  const gemClient = {
+    exportState: () => undefined,
+    async getPage() {
+      return {rows: [{listing_type: 'RA'}], observedAt: new Date(now).toISOString(),
+        rawCount: 1, nextPage: null, complete: true};
+    },
+  };
+  const outcome = await runWorker({db, rules: {search: {}}, clock: () => now, gemClient});
+  return {outcome, calls};
+}
+
+for (const saved of [false, true]) {
+  test(`publication completion requires finish acknowledgement for a ${saved ? 'saved' : 'fresh'} cursor`, async () => {
+    const {outcome, calls} = await complete({saved, rejected: 'finish_sync_job'});
+    assert.equal(outcome.status, 'source_or_worker_failure');
+    assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
+    assert.equal(outcome.diagnostic.stage, 'page_commit');
+    assert.equal(outcome.stats, undefined);
+    assert.deepEqual(calls.filter(([name]) => name === 'finish_sync_job').map(([, args]) => args.p_status), ['succeeded']);
+    assert.ok(!calls.some(([name]) => name === 'refresh_sync_health'));
+  });
+}
+
+test('a rejected recovery completion is not finalized under that lease', async () => {
+  const {outcome, calls} = await complete({saved: true, kind: 'publication_recovery',
+    rejected: 'record_publication_recovery'});
+  assert.equal(outcome.status, 'source_or_worker_failure');
+  assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
+  assert.ok(!calls.some(([name]) => name === 'finish_sync_job' || name === 'refresh_sync_health'));
+});
+
+test('a health refresh failure does not mask acknowledged publication completion', async () => {
+  const {outcome, calls} = await complete({refreshFails: true});
+  assert.equal(outcome.status, 'publication_completed');
+  assert.equal(outcome.health_refresh_pending, true);
+  assert.deepEqual(calls.filter(([name]) => name === 'finish_sync_job').map(([, args]) => args.p_status), ['succeeded']);
+});

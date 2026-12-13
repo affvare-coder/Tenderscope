@@ -1,4 +1,13 @@
-# Current state — 13 December 2026, 16:59 IST
+# Current state — 13 December 2026, 22:03 IST
+
+## Publication completion requires database acknowledgement
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) requires an affirmative lease-guarded finish acknowledgement before the worker can return publication completion. A recovery job also requires acknowledgement of its completion record. An explicit rejection returns a redacted worker failure and makes no second write under that lease. If the queue accepts the finish and the subsequent health refresh fails, the worker preserves the completion status and marks the refresh pending.
+- Live Supabase declares both completion RPCs as boolean-returning and can reject a stale lease. Four isolated regressions failed against the previous candidate and passed with the change: rejected finish for fetched and saved cursors, rejected recovery completion and a failed refresh after an acknowledged finish. Clean overlay application, all 44 focused worker tests, 170 repository tests and the build passed.
+- At 22:03 IST the 13 December job had 14 attempts and one completed page. The 12 December job held at one completed page after 24 attempts. The 1–13 December windows remain provisional, and the missed-bid count is unknown. The 30 November receipt remains verified at 97 pages and 970 rows. The retained sample showed three session-header and two listing-header network failures.
+- Live Project A still runs worker v41 and the baseline dispatcher. Release awaits interactive approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified BOQ count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 13 December 2026, 16:59 IST
 
 ## Recovery evidence binds ordered receipts to their publication windows
 
