@@ -1,4 +1,13 @@
-# Current state — 14 December 2026, 13:01 IST
+# Current state — 14 December 2026, 18:06 IST
+
+## GeM publication validates the advertised result total
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) requires a nonnegative safe integer as the advertised publication total. Numbers and digit strings are accepted. A malformed total raises `INCOMPLETE_SOURCE_PAGE` at listing parse before the worker stages any rows or advances the cursor.
+- A fixture reproduced a false completion when the previous candidate converted the array `[11]` into a total and accepted the second page as final. The updated worker keeps the same cursor and counters and retries without a completion receipt. All 59 focused worker tests, 170 repository tests and the build passed after clean application to the v41 fixture. Confirm the source total and offset fields on the first successful live publication response during interactive release review.
+- At about 18:06 IST on 14 December, the current job remained on page 1 with 16 attempts, zero completed pages and a recorded network error. The 13 and 12 December jobs each had one completed page after 18 and 24 attempts respectively. The six-hour sample had six session-header and two listing-header network failures of unknown cause. The 1–14 December windows remain provisional. The 30 November receipt verifies 97 pages and 970 scanned rows within its recorded window. The missed-bid count remains unknown.
+- Live Project A uses the baseline dispatcher. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count and hash-pinned copies of the listed ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 14 December 2026, 13:01 IST
 
 ## GeM publication stops writing after a rejected lease
 

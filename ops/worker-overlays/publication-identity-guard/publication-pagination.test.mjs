@@ -10,7 +10,9 @@ const {createGemClient} = await load('gem.mjs');
 const {PUBLICATION_LANE} = await load('publication.mjs');
 const {runWorker} = await load('sync.mjs');
 const now = Date.parse('2026-12-12T00:30:00Z');
-const listings = count => Array.from({length:count}, (_, i) => ({b_bid_number:`GEM/2026/B/${i+1}`}));
+const listings = count => Array.from({length:count}, (_, i) => ({
+  b_bid_number: `GEM/2026/B/${i+1}`, published_at: '2026-12-11T09:00:00Z',
+}));
 const client = (count, total, offset = {start: 10}) => createGemClient({
   now: () => now, maxAttempts: 1, minIntervalMs: 0,
   fetchImpl: async url => url.endsWith('/all-bids')
@@ -34,10 +36,24 @@ for (const [label, count, total] of [
 test('accepts a full intermediate page and a genuinely short last page', async () => {
   const full = await client(10, 30).getPage(PUBLICATION_LANE, 2);
   assert.equal(full.nextPage, 3);
-  const last = await client(2, 12).getPage(PUBLICATION_LANE, 2);
+  const last = await client(2, '12').getPage(PUBLICATION_LANE, 2);
   assert.equal(last.complete, true);
   assert.equal(last.rawCount, 2);
 });
+
+for (const [label, count, total] of [
+  ['boolean', 1, true],
+  ['array', 1, [1]],
+  ['exponent string', 1, '1e0'],
+  ['blank string', 0, ''],
+  ['null', 0, null],
+]) {
+  test(`rejects a publication total supplied as ${label}`, async () => {
+    await assert.rejects(client(count, total, {start: 0}).getPage(PUBLICATION_LANE, 1), {
+      code: 'INCOMPLETE_SOURCE_PAGE', sourceStage: 'listing_parse',
+    });
+  });
+}
 
 test('keeps existing page handling in other search lanes', async () => {
   const lane = {kind: 'keyword', id: 'other-lane', term: 'dental', status: 'ongoing_bids'};
@@ -70,6 +86,7 @@ test('accepts a string offset on the publication lane and preserves fallback on 
 for (const [label, gemClient] of [
   ['a short middle page', () => client(3, 30)],
   ['a page without a source offset', () => client(10, 30, {})],
+  ['a final page with an array-valued total', () => client(1, [11])],
 ]) test(`${label} preserves the worker checkpoint and emits a retry`, async () => {
   const publication = {page: 2, from: '2026-12-11T00:00:00Z', ordered: true, guard_version: 3};
   const claims = {id: 'job', lease_token: 'lease', attempts: 1, payload: {kind: 'publication'},
@@ -89,4 +106,5 @@ for (const [label, gemClient] of [
   assert.equal(finish.p_stats.publication_pages, 1);
   assert.equal(finish.p_stats.records_scanned, 10);
   assert.equal(finish.p_stats.publication_completed_at, undefined);
+  assert.ok(!calls.some(([name]) => name === 'stage_sync_candidates'));
 });
