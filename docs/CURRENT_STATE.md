@@ -1,4 +1,13 @@
-# Current state — 14 December 2026, 18:06 IST
+# Current state — 14 December 2026, 23:00 IST
+
+## GeM recovery reporting distinguishes source and worker gaps
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) labels a zero-page window as a source gap only when its latest recorded failure is classified as an official-source error. Lease expiry, worker page limits and worker commit failures have a worker-gap label. Missing and unclassified failures leave a provisional zero-page result. An upstream rate limit has its own source reason.
+- The expanded read-only SQL fixture failed on the previous report and passed all 60 checks after this change. The updated report ran against Project A and returned one source gap, 13 partial windows and one verified ordered window. All 170 repository tests and the build passed.
+- At about 23:00 IST on 14 December, the daily job had 20 attempts and zero completed pages. It remained on page 1 after a GeM network error. The 13 December job had one completed page after 19 attempts. The six-hour sample had four session-header and three listing-header network failures of unknown cause. Coverage for 1–14 December remains provisional. The 30 November receipt verifies 97 pages and 970 scanned rows within its recorded window. The missed-bid count remains unknown.
+- Live Project A uses the baseline dispatcher. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count and hash-pinned copies of the listed ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 14 December 2026, 18:06 IST
 
 ## GeM publication validates the advertised result total
 

@@ -13,7 +13,9 @@ test('publication evidence requires the explicit complete ordered-window receipt
   assert.match(sql, /COALESCE\(j\.verified_ordered_window, false\) AS verified_ordered_window/);
   assert.match(sql, /WHEN j\.verified_ordered_window THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'/);
   assert.match(sql, /PROVISIONAL_PARTIAL_PROGRESS/);
-  assert.match(sql, /SOURCE_GAP_NO_COMPLETED_PAGE/);
+  assert.match(sql, /WHEN starts_with\(f\.source_gap_reason, 'OFFICIAL_SOURCE_'\) THEN 'SOURCE_GAP_NO_COMPLETED_PAGE'/);
+  assert.match(sql, /WHEN f\.source_gap_reason IN \('WORKER_PAGE_LIMIT_REACHED', 'PUBLICATION_WORKER_ERROR', 'WORKER_LEASE_EXPIRED'\)\s+THEN 'WORKER_GAP_NO_COMPLETED_PAGE'/);
+  assert.match(sql, /ELSE 'PROVISIONAL_NO_COMPLETED_PAGE'/);
   assert.doesNotMatch(sql, /completed_pages > 0[\s\S]{0,80}VERIFIED_COMPLETE_ORDERED_WINDOW/);
 });
 

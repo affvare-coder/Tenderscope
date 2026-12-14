@@ -98,7 +98,7 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'window_
     (1, '{"publication_pages":"2"}'::jsonb, '{}'::jsonb, NULL::int, 20, NULL::int, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
     (2, '{"records_scanned":2147483648}', '{}', 2, NULL, NULL, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
     (3, '{}', '{"publication":{"page":-1}}', 2, 20, NULL, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
-    (4, '{"publication_pages":0,"records_scanned":0}', '{}', 0, 0, NULL, 'SOURCE_GAP_NO_COMPLETED_PAGE'),
+    (4, '{"publication_pages":0,"records_scanned":0}', '{}', 0, 0, NULL, 'PROVISIONAL_NO_COMPLETED_PAGE'),
     (5, '{"records_scanned":0}', '{}', 2, 0, NULL, 'PROVISIONAL_PARTIAL_PROGRESS')
 ), counter_jobs AS (
   SELECT j.id, j.dedupe_key, j.state, j.attempts, j.failure_streak, j.created_at,
@@ -122,7 +122,7 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'counter
     (11, 'NETWORK_ERROR_SUFFIX: private fixture message', 'OTHER_RECORDED_FAILURE'),
     (12, 'SOURCE_UNAVAILABLE: fixture', 'OFFICIAL_SOURCE_UNAVAILABLE'),
     (13, 'NETWORK_ERROR: fixture', 'OFFICIAL_SOURCE_NETWORK_ERROR'),
-    (14, 'CSRF_MISSING: fixture', 'OFFICIAL_SOURCE_SESSION_REJECTED')
+    (14, 'RATE_LIMITED: HTTP 429: fixture', 'OFFICIAL_SOURCE_RATE_LIMITED')
 ), classification_failures AS (
   SELECT job_id, 2 AS attempt, at - interval '1 minute' AS recorded_at, at AS retry_at, error
   FROM classification_cases CROSS JOIN fixture_clock
@@ -130,8 +130,13 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'counter
   SELECT 12, 3, at - interval '1 hour', at, 'NETWORK_ERROR: older fixture' FROM fixture_clock
   UNION ALL
   SELECT 12, 1, at - interval '1 minute', at + interval '2 hours', 'TIMEOUT: same timestamp' FROM fixture_clock
+), no_page_jobs AS (
+  SELECT id, dedupe_key, 'queued'::text AS state, attempts, failure_streak, created_at,
+    available_at, updated_at, payload, '{"publication":{"page":1}}'::jsonb AS cursor,
+    stats || '{"publication_pages":0,"records_scanned":0}'::jsonb AS stats
+  FROM fixture_jobs
 ), classified_failures AS (
-${reportAt('(SELECT at FROM fixture_clock)').replace('fixture_failures', 'classification_failures')}
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'no_page_jobs').replace('fixture_failures', 'classification_failures')}
 ), before_enqueue AS (
 ${reportAt("(SELECT at - interval '16 hours 31 minutes' FROM fixture_clock)")}
 ), at_enqueue AS (
@@ -169,7 +174,8 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candida
     a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
       WHEN c.pages > 0 THEN 'PROVISIONAL_PARTIAL_PROGRESS'
       WHEN c.id = 13 THEN 'AWAITING_FIRST_ATTEMPT'
-      ELSE 'SOURCE_GAP_NO_COMPLETED_PAGE' END) AND
+      WHEN c.id IN (10, 14) THEN 'SOURCE_GAP_NO_COMPLETED_PAGE'
+      ELSE 'PROVISIONAL_NO_COMPLETED_PAGE' END) AND
     a.next_page IS NOT DISTINCT FROM (CASE WHEN c.id IN (13, 14) THEN NULL WHEN c.pages=0 THEN 1 ELSE 3 END) AND
     a.source_gap_reason IS NOT DISTINCT FROM (CASE WHEN c.id IN (10, 14) THEN 'OFFICIAL_SOURCE_NETWORK_ERROR' END) AND
     a.retry_status IS NOT DISTINCT FROM (CASE
@@ -200,6 +206,11 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candida
   FROM at_enqueue CROSS JOIN fixture_day
   UNION ALL
   SELECT a.source_gap_reason IS NOT DISTINCT FROM c.expected_reason
+    AND NOT a.verified_ordered_window
+    AND a.evidence_scope IS NOT DISTINCT FROM (CASE
+      WHEN c.job_id IN (8, 9, 10) THEN 'WORKER_GAP_NO_COMPLETED_PAGE'
+      WHEN c.job_id = 11 THEN 'PROVISIONAL_NO_COMPLETED_PAGE'
+      ELSE 'SOURCE_GAP_NO_COMPLETED_PAGE' END)
   FROM classification_cases c CROSS JOIN fixture_day
   LEFT JOIN classified_failures a ON a.publication_day = day - c.job_id
   UNION ALL
