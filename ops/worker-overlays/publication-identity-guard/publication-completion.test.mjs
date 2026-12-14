@@ -10,7 +10,7 @@ const {GemError} = await import(pathToFileURL(resolve(workerPath, 'gem.mjs')));
 const now = Date.parse('2026-12-13T16:30:00Z');
 
 async function complete({saved = false, deferred = false, kind = 'publication', rejected,
-  refreshFails = false, sourceFails = false, budgetMs} = {}) {
+  refreshFails = false, sourceFails = false, checkpointFails = () => false, budgetMs} = {}) {
   const job = {id: 'job', lease_token: 'lease', attempts: 0, payload: {kind},
     cursor: {publication: {page: saved ? null : 2, from: '2026-12-12T00:00:00Z',
       ordered: true, guard_version: 3, complete: saved}},
@@ -24,6 +24,7 @@ async function complete({saved = false, deferred = false, kind = 'publication', 
   const db = {async rpc(name, args) {
     calls.push([name, structuredClone(args)]);
     if (name === 'claim_sync_job') return job;
+    if (name === 'checkpoint_sync_job' && checkpointFails(args)) throw new Error('fixture database error');
     if (name === 'refresh_sync_health' && refreshFails) throw new Error('fixture private error');
     return name !== rejected;
   }};
@@ -138,4 +139,45 @@ test('a rejected source-error retry is reported as a worker failure', async () =
   assert.deepEqual(calls.map(([name]) => name),
     ['claim_sync_job', 'listing_fetch', 'checkpoint_sync_job', 'finish_sync_job']);
   assert.equal(calls[3][1].p_status, 'retry');
+});
+
+test('a failed final checkpoint cannot publish newer counters over the saved cursor', async () => {
+  const {outcome, calls} = await complete({
+    checkpointFails: ({p_cursor}) => p_cursor.publication.complete,
+  });
+  const checkpoints = calls.filter(([name]) => name === 'checkpoint_sync_job').map(([, args]) => args);
+  assert.equal(checkpoints.length, 4);
+  assert.equal(checkpoints[1].p_stats.publication_pages, 1);
+  assert.equal(checkpoints[1].p_cursor.publication.page, 2);
+  assert.equal(checkpoints[2].p_stats.publication_pages, 2);
+  assert.equal(checkpoints[2].p_cursor.publication.complete, true);
+  assert.equal(checkpoints[3].p_cursor.publication.complete, true);
+  assert.equal(outcome.status, 'source_or_worker_failure');
+  assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
+  assert.equal(outcome.diagnostic.stage, 'page_commit');
+  assert.ok(!calls.some(([name]) => name === 'finish_sync_job' || name === 'refresh_sync_health'));
+});
+
+test('a source failure with an unacknowledged checkpoint reports a worker commit failure', async () => {
+  const {outcome, calls} = await complete({sourceFails: true, checkpointFails: () => true});
+  assert.equal(outcome.status, 'source_or_worker_failure');
+  assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
+  assert.equal(outcome.diagnostic.stage, 'page_commit');
+  assert.deepEqual(calls.map(([name]) => name), ['claim_sync_job', 'listing_fetch', 'checkpoint_sync_job']);
+});
+
+test('an acknowledged fallback checkpoint allows the publication retry to finish', async () => {
+  let failed = false;
+  const {outcome, calls} = await complete({checkpointFails: ({p_cursor}) => {
+    if (failed || !p_cursor.publication.complete) return false;
+    failed = true;
+    return true;
+  }});
+  assert.equal(outcome.status, 'source_or_worker_failure');
+  const [[checkpointName, checkpoint], [finishName, finish], [refreshName]] = calls.slice(-3);
+  assert.deepEqual([checkpointName, finishName, refreshName],
+    ['checkpoint_sync_job', 'finish_sync_job', 'refresh_sync_health']);
+  assert.equal(checkpoint.p_cursor.publication.complete, true);
+  assert.equal(finish.p_status, 'retry');
+  assert.deepEqual(finish.p_stats, checkpoint.p_stats);
 });

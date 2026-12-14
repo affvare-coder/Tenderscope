@@ -139,7 +139,7 @@ index 8f8eca7..8f36a8a 100644
   const valid=dates.every((date,i)=>Number.isFinite(date)
    &&(i===0?(previous===null||date<=previous):date<=dates[i-1]));
 diff --git a/worker/sync.mjs b/worker/sync.mjs
-index 131bae5..de43733 100644
+index 131bae5..666260c 100644
 --- a/worker/sync.mjs
 +++ b/worker/sync.mjs
 @@ -5,7 +5,7 @@ import {parseBoqCsv,PRODUCT_PARSER_VERSION,PDF_PRODUCT_PARSER_VERSION} from './p
@@ -257,7 +257,7 @@ index 131bae5..de43733 100644
    }
    if(job.payload.kind==='expiry_check'){
     const checks=await checkExpiry({db,gem,hasTime,limit:5,ingest:(row,old)=>processListing({...row,q2_status:row.q2_status==='UNKNOWN'?old.q2_hrk_status:row.q2_status},'expiry-extension-check',row.observed_at,old)});
-@@ -478,16 +499,28 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -478,16 +499,30 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
    }
    await checkpoint();await finish('retry');return {status:'checkpointed',lane:cursor.lane,page:cursor.page,coverage_errors:stats.coverage_errors};
   }catch(error){
@@ -279,8 +279,10 @@ index 131bae5..de43733 100644
 +  }
    stats.retry_after_seconds=failure.delaySeconds;stats.failure_kind=failure.kind;
 -  await checkpoint().catch(()=>{});await finish(failure.status,safe);await db.rpc('refresh_sync_health').catch(()=>{});
-+  const leaseRejected=await checkpoint().then(()=>false,error=>error instanceof SyncLeaseLost);
-+  if(publicationStage&&leaseRejected)return publicationCommitFailure();
++  const checkpointAcknowledged=await checkpoint().then(()=>true,()=>false);
++  // finish updates stats without the cursor, so keep both on the last durable
++  // checkpoint when this write cannot be confirmed.
++  if(publicationStage&&!checkpointAcknowledged)return publicationCommitFailure();
 +  const finished=await finish(failure.status,safe);
 +  if(publicationStage&&finished!==true)return publicationCommitFailure();
 +  await db.rpc('refresh_sync_health').catch(()=>{});

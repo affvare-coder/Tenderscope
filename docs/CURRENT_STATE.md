@@ -1,4 +1,13 @@
-# Current state — 14 December 2026, 23:00 IST
+# Current state — 15 December 2026, 04:01 IST
+
+## GeM publication keeps progress counters paired with the saved cursor
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) requires a successful checkpoint in the publication failure handler before it finishes the retry. Live Supabase confirms that the finish RPC writes counters independently of the cursor. An unconfirmed checkpoint now returns a redacted worker commit failure and lets the existing lease recovery requeue the job from durable state.
+- Fixtures reproduce a finish after a failed final-page checkpoint and a GeM error followed by a failed checkpoint. Both now skip finish and health refresh. A successful fallback checkpoint still allows the retry with matching counters. All 62 focused worker tests, 170 repository tests and the build passed after clean application to the v41 fixture.
+- At about 04:01 IST on 15 December, the new daily job had five attempts and zero completed pages. The 14 December job had 22 attempts and zero completed pages. Both remained on page 1 after recorded network errors. Four listing-header and three session-header errors appeared in the retained six-hour sample, all of unknown cause. None of the 1–15 December windows has a verified receipt. A separate read-only check still verifies the 30 November receipt at 97 pages and 970 scanned rows. The missed-bid count remains unknown.
+- Live Project A uses the baseline dispatcher. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count and hash-pinned copies of the listed ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 14 December 2026, 23:00 IST
 
 ## GeM recovery reporting distinguishes source and worker gaps
 
