@@ -1,4 +1,13 @@
-# Current state — 14 December 2026, 03:06 IST
+# Current state — 14 December 2026, 08:02 IST
+
+## GeM publication retries require database acknowledgement
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) reports a checkpoint at the end of a publication or recovery slice only after the lease-guarded retry succeeds. If the database rejects the retry, the worker returns a redacted failure without reporting checkpoint progress or writing again under that lease.
+- The previous candidate reported a checkpoint when the retry returned false. The new fixtures cover acknowledged and rejected retries, preserve the saved counters on acknowledgement, and confirm that an expired time budget causes no GeM fetch or health refresh. Clean overlay application, 50 focused worker tests, 170 repository tests and the build passed.
+- At 08:02 IST on 14 December, the daily job had nine attempts, zero completed pages and a network error at page 1. The 13 and 12 December jobs each had one completed page after 15 and 24 attempts respectively. The retained six-hour sample contained six session-header and four listing-header network failures, all with unknown causes. Coverage for 1–14 December remains provisional. The 30 November receipt verifies 97 pages and 970 scanned rows in its recorded window. The missed-bid count remains unknown.
+- Live Project A uses the baseline dispatcher. Recovery of stalled GeM windows still awaits a successful source response. Production release requires interactive approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count and hash-pinned copies of the listed ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 14 December 2026, 03:06 IST
 
 ## Worker resumes a checkpointed GeM recovery handoff
 

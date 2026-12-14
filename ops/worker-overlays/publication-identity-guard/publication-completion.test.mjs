@@ -8,7 +8,7 @@ assert.ok(workerPath, 'Set TENDERSCOPE_TEST_WORKER_DIR to the worker directory')
 const {runWorker} = await import(pathToFileURL(resolve(workerPath, 'sync.mjs')));
 const now = Date.parse('2026-12-13T16:30:00Z');
 
-async function complete({saved = false, deferred = false, kind = 'publication', rejected, refreshFails = false} = {}) {
+async function complete({saved = false, deferred = false, kind = 'publication', rejected, refreshFails = false, budgetMs} = {}) {
   const job = {id: 'job', lease_token: 'lease', attempts: 0, payload: {kind},
     cursor: {publication: {page: saved ? null : 2, from: '2026-12-12T00:00:00Z',
       ordered: true, guard_version: 3, complete: saved}},
@@ -33,7 +33,7 @@ async function complete({saved = false, deferred = false, kind = 'publication', 
         rawCount: 1, nextPage: null, complete: true};
     },
   };
-  const outcome = await runWorker({db, rules: {search: {}}, clock: () => now, gemClient});
+  const outcome = await runWorker({db, rules: {search: {}}, clock: () => now, gemClient, budgetMs});
   return {outcome, calls};
 }
 
@@ -93,4 +93,23 @@ test('an already deferred recovery job continues its saved page', async () => {
   assert.ok(calls.some(([name]) => name === 'listing_fetch'));
   assert.deepEqual(calls.filter(([name]) => name === 'record_publication_recovery')
     .map(([, args]) => args.p_action), ['complete']);
+});
+
+test('an acknowledged publication retry reports the saved checkpoint', async () => {
+  const {outcome, calls} = await complete({budgetMs: 15000});
+  assert.equal(outcome.status, 'publication_checkpointed');
+  assert.equal(outcome.stats.publication_pages, 1);
+  assert.equal(outcome.stats.records_scanned, 10);
+  assert.deepEqual(calls.map(([name]) => name), ['claim_sync_job', 'finish_sync_job']);
+  assert.equal(calls[1][1].p_status, 'retry');
+});
+
+test('a rejected publication retry does not report a checkpoint', async () => {
+  const {outcome, calls} = await complete({budgetMs: 15000, rejected: 'finish_sync_job'});
+  assert.equal(outcome.status, 'source_or_worker_failure');
+  assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
+  assert.equal(outcome.diagnostic.stage, 'page_commit');
+  assert.equal(outcome.stats, undefined);
+  assert.deepEqual(calls.map(([name]) => name), ['claim_sync_job', 'finish_sync_job']);
+  assert.equal(calls[1][1].p_status, 'retry');
 });
