@@ -10,6 +10,8 @@ Publication completion is reported only after the database acknowledges it. Publ
 
 When a publication or recovery slice reaches its time budget, the worker reports a checkpoint only after the database acknowledges the retry. A rejected retry returns a redacted worker failure. An ordinary budget pause does not refresh health.
 
+When the database rejects a publication checkpoint, the worker stops writing under that lease. A rejection while persisting a source failure, including a rejected retry finish, is reported as a worker commit failure. Acknowledged retries retain the original GeM diagnostic and backoff.
+
 A daily job with an already checkpointed unordered recovery boundary retries the queue handoff before fetching another page. The worker reports deferral only after both the handoff and retry finish are acknowledged. A job already in the recovery lane continues from its saved page.
 
 Fresh publication fetches must also return the expected number of rows for the requested offset and advertised total. A short intermediate page, empty continuation or inconsistent final page stays on the current cursor. A correctly sized final page can be shorter than the configured page size. Saved pages from v41 do not carry the advertised total, so this check applies when fetching a page. Other search lanes continue to use their existing pagination checks.

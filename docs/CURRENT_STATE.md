@@ -1,4 +1,13 @@
-# Current state — 14 December 2026, 08:02 IST
+# Current state — 14 December 2026, 13:01 IST
+
+## GeM publication stops writing after a rejected lease
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) stops the publication or recovery worker after the queue rejects its checkpoint or its source-error retry. A rejected write produces a redacted worker commit failure. Acknowledged source retries retain their original GeM diagnostics and backoff.
+- Live Supabase confirms that both queue RPCs return false on an expired or mismatched lease. Three regressions reproduced redundant writes or a misleading source error in the previous candidate. All 53 focused worker tests, 170 repository tests and the build passed after clean application to the v41 fixture.
+- At about 13:01 IST on 14 December, the current daily GeM job had 13 attempts and zero completed pages. The 13 December job had one completed page after 16 attempts. The 12 December job retained one completed page after 24 attempts. The six-hour diagnostic sample contained six listing-header and two session-header network failures of unknown cause. The 1–14 December windows remain provisional. The 30 November receipt verifies 97 pages and 970 scanned rows within its recorded window. The missed-bid count remains unknown.
+- Live Project A uses the baseline dispatcher. Release of the candidate requires interactive approval. GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified count and hash-pinned copies of the listed ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 14 December 2026, 08:02 IST
 
 ## GeM publication retries require database acknowledgement
 

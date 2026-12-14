@@ -6,9 +6,11 @@ import test from 'node:test';
 const workerPath = process.env.TENDERSCOPE_TEST_WORKER_DIR;
 assert.ok(workerPath, 'Set TENDERSCOPE_TEST_WORKER_DIR to the worker directory');
 const {runWorker} = await import(pathToFileURL(resolve(workerPath, 'sync.mjs')));
+const {GemError} = await import(pathToFileURL(resolve(workerPath, 'gem.mjs')));
 const now = Date.parse('2026-12-13T16:30:00Z');
 
-async function complete({saved = false, deferred = false, kind = 'publication', rejected, refreshFails = false, budgetMs} = {}) {
+async function complete({saved = false, deferred = false, kind = 'publication', rejected,
+  refreshFails = false, sourceFails = false, budgetMs} = {}) {
   const job = {id: 'job', lease_token: 'lease', attempts: 0, payload: {kind},
     cursor: {publication: {page: saved ? null : 2, from: '2026-12-12T00:00:00Z',
       ordered: true, guard_version: 3, complete: saved}},
@@ -29,6 +31,7 @@ async function complete({saved = false, deferred = false, kind = 'publication', 
     exportState: () => undefined,
     async getPage() {
       calls.push(['listing_fetch']);
+      if (sourceFails) throw new GemError('NETWORK_ERROR', 'GeM request failed', {sourceStage: 'listing_headers'});
       return {rows: [{listing_type: 'RA'}], observedAt: new Date(now).toISOString(),
         rawCount: 1, nextPage: null, complete: true};
     },
@@ -112,4 +115,27 @@ test('a rejected publication retry does not report a checkpoint', async () => {
   assert.equal(outcome.stats, undefined);
   assert.deepEqual(calls.map(([name]) => name), ['claim_sync_job', 'finish_sync_job']);
   assert.equal(calls[1][1].p_status, 'retry');
+});
+
+for (const sourceFails of [false, true]) {
+  test(`publication stops writing after a rejected checkpoint with ${sourceFails ? 'failed' : 'fetched'} source data`, async () => {
+    const {outcome, calls} = await complete({rejected: 'checkpoint_sync_job', sourceFails});
+    assert.equal(outcome.status, 'source_or_worker_failure');
+    assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
+    assert.equal(outcome.diagnostic.stage, 'page_commit');
+    assert.equal(outcome.diagnostic.page, 2);
+    assert.equal(outcome.stats, undefined);
+    assert.deepEqual(calls.map(([name]) => name), ['claim_sync_job', 'listing_fetch', 'checkpoint_sync_job']);
+  });
+}
+
+test('a rejected source-error retry is reported as a worker failure', async () => {
+  const {outcome, calls} = await complete({rejected: 'finish_sync_job', sourceFails: true, kind: 'publication_recovery'});
+  assert.equal(outcome.status, 'source_or_worker_failure');
+  assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
+  assert.equal(outcome.diagnostic.stage, 'page_commit');
+  assert.equal(outcome.stats, undefined);
+  assert.deepEqual(calls.map(([name]) => name),
+    ['claim_sync_job', 'listing_fetch', 'checkpoint_sync_job', 'finish_sync_job']);
+  assert.equal(calls[3][1].p_status, 'retry');
 });
