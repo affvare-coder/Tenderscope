@@ -1,0 +1,29 @@
+--- a/worker/gem.mjs
++++ b/worker/gem.mjs
+@@ -127,6 +127,8 @@
+ 
+ const specificHealthcare = /\b(?:automated\s+elisa\s+processor|dental\s+(?:(?:air\s+)?compressors?|materials?|instruments?|equipment|chairs?|consumables?|expendables?|laboratory|burs?|stone|implant|unit)|photographic\s+equipments?\s+for\s+digital\s+dental\s+records?|medical\s+(?:equipment|consumables?|stores?|devices?|oxygen|supplies)|surgical\s+(?:instruments?|consumables?|masks?|gowns?|gloves?|blades?|items)|medicines?|pharmaceutical|orthodontic|endodontic|prosthodontic|maxillofacial|ha?ematology|dialysis|nephrology|epidural|anaesthesia|anesthesia|diagnostic\s+(?:kits?|equipment)|root\s+canal|glass\s+ionomer|temporary\s+filling|hospital\s+(?:beds?|furniture)|patient\s+monitor|blood\s+(?:bank|transfusion))\b/i;
+ // Exact clinical categories found in the independent buyer-register sample.
++// Named dental cements qualify only with their model-specific item descriptors.
++const dentalResinCement = /\b(?:paracore\s+dual[ -]cur(?:e|ing)\s+core\s+and\s+resin\s+cement|rely\s*x\s+u200\s+self[ -]adhesive\s+resin\s+cement)\b/i;
+ const clinicalEquipment = /\b(?:(?:Ig[MG]\s+)?ELISA\s+kits?|(?:preformed\s+)?molar\s+bands?|dental\s+sandblasters?|endo[ -]?bronchial\s+ultrasound|blood\s+and\s+fluid\s+warmers?|non[ -]*invasive\s+blood\s+pressure|human milk (?:analy[sz]er|pasteuri[sz]er)|emergency recovery trolley|patient[- ]controlled analgesia pump)\b/i;
+ const pcaPumpCategory = /^PCA pump(?:\s*\((?:V\d+|Q[1-4])\))*$/i;
+ const clinicalContext = /\b(?:dental|oral|amalgam|endodontic|prosthodontic|orthodontic|medical|surgical|clinical|diagnostic|pharmaceutical|pharma|medicines?|drugs?|patients?|nitrile|examination|sterile|sutures?|catheter|gauze|bandage|anaesthetic|anesthetic|PVMS\s*[:\-]?\s*\d+)\b/i;
+@@ -180,7 +182,7 @@
+     }
+     const hits = terms.filter(term => matchesTerm(segment, term));
+     const strong = hits.filter(term => !ambiguous.has(words(term)));
+-    const specific = specificHealthcare.test(segment) || clinicalEquipment.test(segment) || pcaPumpCategory.test(clean(segment));
++    const specific = specificHealthcare.test(segment) || dentalResinCement.test(segment) || clinicalEquipment.test(segment) || pcaPumpCategory.test(clean(segment));
+     const context = clinicalContext.test(segment);
+     const pvms = /\bPVMS\s*[:\-]?\s*[A-Z]?\d{4,}\b/i.test(segment);
+     // A service labelled dental/medical does not become a goods procurement.
+@@ -208,7 +210,7 @@
+ 
+   const content = accepted.map(e => e.text).join('; ');
+   const dentalKeywords = Object.entries(rules.healthcare?.groups ?? {}).filter(([group]) => /^dental/i.test(group)).flatMap(([, v]) => v);
+-  const dentalSpecific = /\b(?:dental|molar bands?|amalgam|endodontic|orthodontic|prosthodontic|dentures?|tooth|teeth|maxillofacial|alginate|GIC|root canal|Cavit G|glass ionomer|RelyX|Ketac|Ketak)\b/i.test(content);
++  const dentalSpecific = dentalResinCement.test(content) || /\b(?:dental|molar bands?|amalgam|endodontic|orthodontic|prosthodontic|dentures?|tooth|teeth|maxillofacial|alginate|GIC|root canal|Cavit G|glass ionomer|RelyX|Ketac|Ketak)\b/i.test(content);
+   const dentalMatches = dentalKeywords.some(term => !ambiguous.has(words(term)) && matchesTerm(content, term));
+   const pharma = Object.entries(rules.healthcare?.groups ?? {}).filter(([group]) => /medicines/i.test(group)).flatMap(([, v]) => v).some(term => !ambiguous.has(words(term)) && matchesTerm(content, term));
+   result.category = dentalSpecific || dentalMatches ? 'Dental' : pharma || /\b(?:medicines?|pharma|drugs?)\b/i.test(content) ? 'Pharma' : /\b(?:AFMRC|ANV|Anveshan|research)\b/i.test(content) ? 'Research' : 'Medical';
