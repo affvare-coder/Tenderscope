@@ -26,9 +26,12 @@ Publication and publication recovery jobs also preserve the GeM client's parsed 
 
 When the runtime provides a recognized structured network error code, publication diagnostics add a DNS, connection or TLS group. The worker exposes no raw code, message or cause. The read-only transport report counts unsupported and older unclassified responses as unknown.
 
-To verify in an isolated checkout of the exact provider bundle, run the following from its root.
+Confirm that the provider still reports the v42 digest above. Unpack its source into a fresh directory. The preflight checks the SHA-256 of all 34 served files, including the entrypoint and configuration. It rejects missing, changed, unexpected or non-regular files and does not read environment variables or make network requests. Keep the verified unpatched export for rollback.
+
+Run from the unpacked source root. Stop if any command fails.
 
 ```sh
+node /path/to/publication-identity-guard/verify-base.mjs .
 git apply --check /path/to/publication-identity-guard/worker.patch
 git apply /path/to/publication-identity-guard/worker.patch
 TENDERSCOPE_TEST_WORKER_DIR="$PWD/worker" node --test /path/to/publication-identity-guard/*.test.mjs
@@ -36,4 +39,4 @@ TENDERSCOPE_TEST_WORKER_DIR="$PWD/worker" node --test /path/to/publication-ident
 
 Run the [dental classification fixture from PR #62](https://github.com/affvare-coder/Tenderscope/blob/9040d6258828976ffae5a610ca7c967aea0f1e21/ops/worker-overlays/dental-resin-cement/classification.test.mjs) against the patched worker too.
 
-An interactively approved release should confirm the base digest and observe the existing queue. Classify a blocked page using its recorded failure and preserve its counters and cursor. Rollback restores the exact v42 bundle and retains the dental classification fix. The overlay requires no migration or scheduler change.
+During an interactively approved release, observe the existing queue. Classify a blocked page using its recorded failure and preserve its counters and cursor. Before rollback, rerun the preflight against the retained v42 export so the rollback retains the dental classification fix. The overlay requires no migration or scheduler change.

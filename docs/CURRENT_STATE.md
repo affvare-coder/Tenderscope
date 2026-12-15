@@ -1,4 +1,13 @@
-# Current state — 15 December 2026, 09:04 IST
+# Current state — 15 December 2026, 14:06 IST
+
+## GeM recovery release preflight verifies the full v42 source
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds a read-only preflight against the 34 source files served by Project A's live v42 worker. It checks the worker files, configuration and entrypoint before patching and lets a release reviewer verify the retained rollback source. The manifest contains paths and SHA-256 hashes only.
+- The preflight accepted the exact served source and the source restored after reversing the recovery patch. It rejected the patched copy as a baseline, a v41 classification file, a missing configuration file, a symlink and an unexpected file. All 170 repository tests and the build passed. The check runs locally and the recovery patch awaits interactive release approval.
+- At 14:06 IST on 15 December, the daily job had 13 attempts and the 14 December job had 27. Both remained on page 1 with zero completed pages and recorded network failures. The six-hour sample contained six session-header and four listing-header network failures of unknown cause. The 1–15 December windows remain provisional and the missed-bid count is unknown. Project A still serves worker v42 and uses the baseline dispatcher.
+- GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count and hash-pinned copies of the listed ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 15 December 2026, 09:04 IST
 
 ## GeM recovery candidate rebased onto the live v42 worker
 
