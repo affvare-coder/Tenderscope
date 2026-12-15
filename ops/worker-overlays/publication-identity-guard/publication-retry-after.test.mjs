@@ -17,6 +17,8 @@ for (const [label, kind, status, retryAfter, expectedDelay] of [
   ['past hint', 'publication', 429, new Date(now - 60000).toUTCString(), 120],
   ['invalid hint', 'publication', 429, 'invalid', 120],
   ['hint above the database limit', 'publication', 429, '7200', 3600],
+  ['hint beyond the JavaScript date range', 'publication', 429, '10000000000000', 3600],
+  ['numeric hint too large to represent', 'publication_recovery', 503, '9'.repeat(320), 3600],
 ]) {
   test(`preserves the publication backoff for ${label}`, async () => {
     const publication = {page: 2, from: '2026-12-11T00:00:00Z', ordered: true, guard_version: 3};
@@ -40,6 +42,7 @@ for (const [label, kind, status, retryAfter, expectedDelay] of [
     const checkpoint = calls.find(([name]) => name === 'checkpoint_sync_job')[1];
     const finish = calls.find(([name]) => name === 'finish_sync_job')[1];
     assert.equal(result.status, 'source_or_worker_failure');
+    assert.equal(result.error.split(':', 1)[0], status === 429 ? 'RATE_LIMITED' : 'SOURCE_UNAVAILABLE');
     assert.equal(result.diagnostic.stage, 'session_headers');
     assert.equal(result.diagnostic.http_group, status === 429 ? '4xx' : '5xx');
     assert.equal(finish.p_status, 'retry');

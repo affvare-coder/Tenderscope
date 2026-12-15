@@ -1,4 +1,13 @@
-# Current state — 15 December 2026, 23:59 IST
+# Current state — 16 December 2026, 04:58 IST
+
+## GeM publication preserves HTTP classification for oversized retry hints
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) keeps the original HTTP 429 or 503 classification when a numeric `Retry-After` exceeds the JavaScript date range. Publication and recovery retries use the existing one-hour queue limit for those hints and keep the saved page.
+- Two fixtures reproduced an HTTP 429 misreported as a network error and an HTTP 503 retry shortened to two minutes. Both now retain their HTTP diagnostic and schedule a one-hour retry. All 69 focused worker tests on the v42 base, 170 repository tests and the build passed.
+- At about 04:58 IST, the 16 December job had four recorded failures and one completed page, with page 2 next. The 15 and 14 December jobs stayed on page 1 with zero completed pages after 20 and 30 recorded failures, respectively. The six-hour sample showed six session-header and two listing-header network failures of unknown cause. The report found zero verified receipts across the 2–16 December windows. The missed-bid count remains unknown.
+- Project A still serves worker v42 with the baseline dispatcher. The recovery changes await interactive approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified BOQ count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 15 December 2026, 23:59 IST
 
 ## GeM publication identifies malformed listing rows
 

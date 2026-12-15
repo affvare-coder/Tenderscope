@@ -24,7 +24,7 @@ A null, scalar or array entry in the listing rows raises `INVALID_LISTING` at `l
 
 Normal publication listing responses must supply a nonnegative integer source offset, as a number or a digit string, that matches the requested offset. A missing or invalid offset produces `PAGINATION_MISMATCH` before staging rows. Confirm the source offset field on the first successful live publication response during release review.
 
-Publication and publication recovery jobs also preserve the GeM client's parsed Retry-After delay for service-unavailable or rate-limited responses. The worker keeps the greater of the local retry delay and the source hint, up to the existing one-hour limit in `finish_sync_job`. Longer source hints remain limited by that database contract.
+Publication and publication recovery jobs also preserve the GeM client's parsed Retry-After delay for service-unavailable or rate-limited responses. The worker keeps the greater of the local retry delay and the source hint, up to the existing one-hour limit in `finish_sync_job`. Oversized numeric hints retain the original HTTP error classification and use the same one-hour queue limit.
 
 When the runtime provides a recognized structured network error code, publication diagnostics add a DNS, connection or TLS group. The worker exposes no raw code, message or cause. The read-only transport report counts unsupported and older unclassified responses as unknown.
 
