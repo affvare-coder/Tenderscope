@@ -10,6 +10,7 @@ test('publication evidence requires the explicit complete ordered-window receipt
   assert.match(sql, /j\.completed_at BETWEEN j\.created_at AND statement_timestamp\(\)/);
   assert.match(sql, /j\.coverage_errors = '0'::jsonb/);
   assert.match(sql, /\) IS TRUE AS verified_ordered_window/);
+  assert.match(sql, /raw\.page = 'null'::jsonb\s+AND \(j\.cursor #> '\{publication,complete\}'\) IS NOT DISTINCT FROM 'true'::jsonb/);
   assert.match(sql, /COALESCE\(j\.verified_ordered_window, false\) AS verified_ordered_window/);
   assert.match(sql, /WHEN j\.verified_ordered_window THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'/);
   assert.match(sql, /PROVISIONAL_PARTIAL_PROGRESS/);

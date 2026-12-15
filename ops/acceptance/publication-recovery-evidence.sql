@@ -21,7 +21,10 @@ WITH report_clock AS (
     parsed.next_page,
     CASE WHEN raw.pages IS NULL THEN 0 ELSE parsed.completed_pages END AS completed_pages,
     CASE WHEN raw.scanned IS NULL THEN 0 ELSE parsed.records_scanned END AS records_scanned,
-    (raw.page IS NULL OR parsed.next_page IS NOT NULL)
+    (raw.page IS NULL OR parsed.next_page IS NOT NULL
+      -- The worker saves JSON null at the end of the source listing.
+      OR (raw.page = 'null'::jsonb
+        AND (j.cursor #> '{publication,complete}') IS NOT DISTINCT FROM 'true'::jsonb))
       AND (raw.pages IS NULL OR parsed.completed_pages IS NOT NULL)
       AND (raw.scanned IS NULL OR parsed.records_scanned IS NOT NULL) AS counters_valid,
     ((j.stats -> 'publication_order_verified') IS NOT DISTINCT FROM 'true'::jsonb) AS order_preserved,

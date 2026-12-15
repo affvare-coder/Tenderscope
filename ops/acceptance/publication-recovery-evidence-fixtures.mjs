@@ -40,6 +40,7 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
     fixture_clock.at AS updated_at,
     jsonb_build_object('kind','publication','window_start', start_at) AS payload,
     CASE WHEN id IN (13, 14) THEN '{}'::jsonb
+      WHEN id = 1 THEN '{"publication":{"page":null,"complete":true}}'::jsonb
       ELSE jsonb_build_object('publication',jsonb_build_object('page',CASE WHEN pages=0 THEN 1 ELSE 3 END))
     END AS cursor,
     jsonb_strip_nulls(
@@ -99,9 +100,13 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'window_
     (2, '{"records_scanned":2147483648}', '{}', 2, NULL, NULL, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
     (3, '{}', '{"publication":{"page":-1}}', 2, 20, NULL, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
     (4, '{"publication_pages":0,"records_scanned":0}', '{}', 0, 0, NULL, 'PROVISIONAL_NO_COMPLETED_PAGE'),
-    (5, '{"records_scanned":0}', '{}', 2, 0, NULL, 'PROVISIONAL_PARTIAL_PROGRESS')
+    (5, '{"records_scanned":0}', '{}', 2, 0, NULL, 'PROVISIONAL_PARTIAL_PROGRESS'),
+    (6, '{"coverage_errors":0}', '{"publication":{"page":null}}', 2, 20, NULL, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
+    (7, '{"publication_order_verified":true}', '{"publication":{"page":null,"complete":"true"}}', 2, 20, NULL, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
+    (8, '{"publication_coverage_status":"COMPLETE_ORDERED_WINDOW"}', '{"publication":{"page":null,"complete":true}}', 2, 20, NULL, 'PROVISIONAL_PARTIAL_PROGRESS')
 ), counter_jobs AS (
-  SELECT j.id, j.dedupe_key, j.state, j.attempts, j.failure_streak, j.created_at,
+  SELECT j.id, j.dedupe_key, CASE WHEN j.id = 8 THEN 'queued' ELSE j.state END AS state,
+    j.attempts, j.failure_streak, j.created_at,
     j.available_at, j.updated_at, j.payload, c.patched_cursor AS cursor,
     j.stats || '{"coverage_errors":0,"publication_completed_at":"2026-12-05T08:00:00Z"}'::jsonb || c.stat_patch AS stats
   FROM fixture_jobs j JOIN counter_cases c ON c.job_id = j.id
@@ -176,7 +181,7 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candida
       WHEN c.id = 13 THEN 'AWAITING_FIRST_ATTEMPT'
       WHEN c.id IN (10, 14) THEN 'SOURCE_GAP_NO_COMPLETED_PAGE'
       ELSE 'PROVISIONAL_NO_COMPLETED_PAGE' END) AND
-    a.next_page IS NOT DISTINCT FROM (CASE WHEN c.id IN (13, 14) THEN NULL WHEN c.pages=0 THEN 1 ELSE 3 END) AND
+    a.next_page IS NOT DISTINCT FROM (CASE WHEN c.id IN (1, 13, 14) THEN NULL WHEN c.pages=0 THEN 1 ELSE 3 END) AND
     a.source_gap_reason IS NOT DISTINCT FROM (CASE WHEN c.id IN (10, 14) THEN 'OFFICIAL_SOURCE_NETWORK_ERROR' END) AND
     a.retry_status IS NOT DISTINCT FROM (CASE
       WHEN c.expected THEN 'COMPLETE_NO_RETRY'

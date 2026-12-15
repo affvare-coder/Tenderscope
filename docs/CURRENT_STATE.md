@@ -1,4 +1,13 @@
-# Current state — 15 December 2026, 14:06 IST
+# Current state — 15 December 2026, 18:58 IST
+
+## GeM recovery report recognizes an end-of-listing cursor
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) recognizes the worker's null next-page value when the saved cursor explicitly marks the listing complete. Verified coverage still requires a succeeded job, a valid ordered-window receipt and the existing time and count checks. A queued job with a completed cursor stays provisional.
+- The SQL fixture failed against the previous report and passed all 63 cases after the change. Cases cover the worker's end-of-listing marker, a missing marker, a string-valued marker and a queued job. Live readback found 17 successful daily job records, all archived. The report correction did not change any current coverage result. All 170 repository tests and the build passed.
+- At about 18:58 IST on 15 December, the daily job had 16 attempts and the 14 December job had 28. Both were still on page 1 with zero completed pages and recorded network errors. The six-hour sample contained four listing-header and two session-header network failures of unknown cause. Coverage for 1–15 December remains provisional. The missed-bid count remains unknown.
+- Project A still serves worker v42 and uses the baseline dispatcher. The recovery worker and dispatcher changes await an interactive approved release. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified count and hash-pinned copies of the listed ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 15 December 2026, 14:06 IST
 
 ## GeM recovery release preflight verifies the full v42 source
 
