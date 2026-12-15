@@ -1,5 +1,5 @@
 diff --git a/worker/gem.mjs b/worker/gem.mjs
-index 7dacb3e..0c9ea21 100644
+index 7dacb3e..dd2ebac 100644
 --- a/worker/gem.mjs
 +++ b/worker/gem.mjs
 @@ -267,13 +267,28 @@ export function buildPayload(lane, page = 1, { closedWindow = null } = {}) {
@@ -71,7 +71,7 @@ index 7dacb3e..0c9ea21 100644
      catch (error) {
        if (error instanceof GemError) error.sourceStage = 'listing_parse';
        throw error;
-@@ -416,6 +443,14 @@ export function createGemClient(options = {}) {
+@@ -416,6 +443,19 @@ export function createGemClient(options = {}) {
      const start = data.start ?? (page - 1) * pageSize;
      if (!data.docs.length && start < data.total) throw new GemError('INCOMPLETE_SOURCE_PAGE', 'GeM returned an empty page before the advertised total; retain cursor', { laneId: lane.id, page, retryable: true, sourceStage: 'listing_parse' });
      if (data.start !== null && data.start !== (page - 1) * pageSize) throw new GemError('PAGINATION_MISMATCH', 'GeM returned the wrong page offset; retain cursor', { laneId: lane.id, page, actualStart: data.start, sourceStage: 'listing_parse' });
@@ -80,6 +80,11 @@ index 7dacb3e..0c9ea21 100644
 +      if ((page > 1 && remaining <= 0) || data.docs.length !== Math.min(pageSize, remaining)) {
 +        throw new GemError('INCOMPLETE_SOURCE_PAGE', 'GeM publication page does not match its advertised total; retain cursor', {
 +          laneId: lane.id, page, retryable: true, sourceStage: 'listing_parse',
++        });
++      }
++      if (data.docs.some(doc => doc === null || typeof doc !== 'object' || Array.isArray(doc))) {
++        throw new GemError('INVALID_LISTING', 'GeM publication page contains a malformed listing row; retain cursor', {
++          sourceStage: 'listing_parse', retryable: true,
 +        });
 +      }
 +    }

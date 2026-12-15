@@ -126,7 +126,7 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'counter
     (10, 'lease_expired', 'WORKER_LEASE_EXPIRED'),
     (11, 'NETWORK_ERROR_SUFFIX: private fixture message', 'OTHER_RECORDED_FAILURE'),
     (12, 'SOURCE_UNAVAILABLE: fixture', 'OFFICIAL_SOURCE_UNAVAILABLE'),
-    (13, 'NETWORK_ERROR: fixture', 'OFFICIAL_SOURCE_NETWORK_ERROR'),
+    (13, 'INVALID_LISTING: fixture', 'OFFICIAL_SOURCE_RESPONSE_INVALID'),
     (14, 'RATE_LIMITED: HTTP 429: fixture', 'OFFICIAL_SOURCE_RATE_LIMITED')
 ), classification_failures AS (
   SELECT job_id, 2 AS attempt, at - interval '1 minute' AS recorded_at, at AS retry_at, error

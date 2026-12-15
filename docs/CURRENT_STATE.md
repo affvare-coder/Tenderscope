@@ -1,4 +1,13 @@
-# Current state — 15 December 2026, 18:58 IST
+# Current state — 15 December 2026, 23:59 IST
+
+## GeM publication identifies malformed listing rows
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) rejects null, scalar and array entries in the listing row set before staging any rows. The worker records `INVALID_LISTING` at `listing_parse` and retains the saved cursor and counters. The read-only report classifies this as an invalid official-source response. Error output omits row contents.
+- Four regressions reproduced the missing or imprecise diagnostic in the previous candidate. The SQL fixture also reproduced its unclassified report result. All 67 focused worker tests on the v42 base, 63 read-only SQL checks, 170 repository tests and the build passed.
+- At about 23:59 IST on 15 December, the daily job had 19 attempts and the 14 December job had 29. Both were on page 1 with zero completed pages and recorded network failures. The six-hour sample contained two listing-header and four session-header network failures of unknown cause. These live failures do not establish malformed rows. None of the 1–15 December windows has a verified receipt. The missed-bid count remains unknown.
+- Project A still runs worker v42 and the baseline dispatcher. The worker overlay awaits interactive release approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified count and hash-pinned copies of the listed ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 15 December 2026, 18:58 IST
 
 ## GeM recovery report recognizes an end-of-listing cursor
 

@@ -20,6 +20,8 @@ Fresh publication fetches must also return the expected number of rows for the r
 
 The advertised total must be a nonnegative safe integer supplied as a number or a digit string. A malformed total produces `INCOMPLETE_SOURCE_PAGE` before any rows are staged. Confirm the total field on the first successful live publication response during release review.
 
+A null, scalar or array entry in the listing rows raises `INVALID_LISTING` at `listing_parse`. The recovery report classifies it as an invalid official-source response. The worker keeps the saved cursor and reports no row contents.
+
 Normal publication listing responses must supply a nonnegative integer source offset, as a number or a digit string, that matches the requested offset. A missing or invalid offset produces `PAGINATION_MISMATCH` before staging rows. Confirm the source offset field on the first successful live publication response during release review.
 
 Publication and publication recovery jobs also preserve the GeM client's parsed Retry-After delay for service-unavailable or rate-limited responses. The worker keeps the greater of the local retry delay and the source hint, up to the existing one-hour limit in `finish_sync_job`. Longer source hints remain limited by that database contract.

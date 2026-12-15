@@ -13,11 +13,11 @@ const now = Date.parse('2026-12-12T00:30:00Z');
 const listings = count => Array.from({length:count}, (_, i) => ({
   b_bid_number: `GEM/2026/B/${i+1}`, published_at: '2026-12-11T09:00:00Z',
 }));
-const client = (count, total, offset = {start: 10}) => createGemClient({
+const client = (count, total, offset = {start: 10}, docs = listings(count)) => createGemClient({
   now: () => now, maxAttempts: 1, minIntervalMs: 0,
   fetchImpl: async url => url.endsWith('/all-bids')
     ? new Response('<input name="csrf_bd_gem_nk" value="fixture">')
-    : Response.json({response: {docs: listings(count), numFound: total, ...offset}}),
+    : Response.json({response: {docs, numFound: total, ...offset}}),
 });
 
 for (const [label, count, total] of [
@@ -83,10 +83,20 @@ test('accepts a string offset on the publication lane and preserves fallback on 
   assert.equal((await client(10, 30, {}).getPage(lane, 2)).nextPage, 3);
 });
 
-for (const [label, gemClient] of [
-  ['a short middle page', () => client(3, 30)],
-  ['a page without a source offset', () => client(10, 30, {})],
-  ['a final page with an array-valued total', () => client(1, [11])],
+for (const malformedRow of [null, 'fixture private row', []]) {
+  test(`reports ${JSON.stringify(malformedRow)} as a malformed GeM listing row`, async () => {
+    await assert.rejects(client(1, 1, {start: 0}, [malformedRow]).getPage(PUBLICATION_LANE, 1), {
+      code: 'INVALID_LISTING', sourceStage: 'listing_parse',
+      message: 'GeM publication page contains a malformed listing row; retain cursor',
+    });
+  });
+}
+
+for (const [label, gemClient, errorCode] of [
+  ['a short middle page', () => client(3, 30), 'INCOMPLETE_SOURCE_PAGE'],
+  ['a page without a source offset', () => client(10, 30, {}), 'PAGINATION_MISMATCH'],
+  ['a final page with an array-valued total', () => client(1, [11]), 'INCOMPLETE_SOURCE_PAGE'],
+  ['a page containing a malformed row', () => client(2, 12, {start: 10}, [...listings(1), null]), 'INVALID_LISTING'],
 ]) test(`${label} preserves the worker checkpoint and emits a retry`, async () => {
   const publication = {page: 2, from: '2026-12-11T00:00:00Z', ordered: true, guard_version: 3};
   const claims = {id: 'job', lease_token: 'lease', attempts: 1, payload: {kind: 'publication'},
@@ -98,6 +108,7 @@ for (const [label, gemClient] of [
   }};
   const result = await runWorker({db, rules: {search: {}}, clock: () => now, gemClient: gemClient()});
   assert.equal(result.status, 'source_or_worker_failure');
+  assert.equal(result.error.split(':', 1)[0], errorCode);
   assert.equal(result.diagnostic.stage, 'listing_parse');
   const checkpoint = calls.find(([name]) => name === 'checkpoint_sync_job')[1];
   const finish = calls.find(([name]) => name === 'finish_sync_job')[1];
