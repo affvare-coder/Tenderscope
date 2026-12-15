@@ -1,4 +1,13 @@
-# Current state — 15 December 2026, 04:01 IST
+# Current state — 15 December 2026, 09:04 IST
+
+## GeM recovery candidate rebased onto the live v42 worker
+
+- Project A is serving `tenderscope-sync` v42 at digest `590c3c1c39701677674ab9e5d4c4c64e841078ae32d5e8d233bd19fe7c3abbfc`. [PR #62](https://github.com/affvare-coder/Tenderscope/pull/62) records the dental resin cement fix. Project A lists GEM/2026/B/8388668 as dental and listing-verified, with its original 13 December publication time. That confirms the recovered listing. Its BOQ and amendments remain provisional.
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) now uses v42 as the publication worker patch and rollback base. All 32 worker and configuration files matched the served v42 source before applying the patch in isolation. All 63 focused tests passed, including the existing dental classification fixture. Reversing the patch restored the verified v42 files byte for byte. All 170 repository tests and the build passed.
+- At about 09:04 IST, the 15 December job had 10 attempts and the 14 December job had 23. Both remained on page 1 with zero completed pages and recorded network failures. The six-hour sample contained nine session-header and two listing-header failures of unknown cause. None of the 1–15 December windows has a verified receipt. The missed-bid count remains unknown.
+- Project A still uses the baseline dispatcher. The recovery overlay awaits interactive release approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count and hash-pinned copies of the listed ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 15 December 2026, 04:01 IST
 
 ## GeM publication keeps progress counters paired with the saved cursor
 

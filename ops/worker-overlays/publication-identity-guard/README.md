@@ -1,6 +1,6 @@
 # GeM publication page checks
 
-This release candidate targets Project A `tenderscope-sync` v41, provider digest `50306e8317895a304479dde657ac9d478dec735cdffcb9449ccd9ec67b14d522`.
+This release candidate targets Project A `tenderscope-sync` v42, provider digest `590c3c1c39701677674ab9e5d4c4c64e841078ae32d5e8d233bd19fe7c3abbfc`. Its base includes the dental resin cement classification from [PR #62](https://github.com/affvare-coder/Tenderscope/pull/62).
 
 An unrecognized normal listing or a repeated normal bid identity within a fresh or saved publication page produces `INCOMPLETE_SOURCE_PAGE` at `listing_parse`. The worker retains the page for retry and does not emit a completion receipt for that page. A fresh rejected page adds no scanned rows. A previously saved page retains its counters and pending rows, so a malformed saved page needs source review before it can advance. Standalone reverse auctions retain their existing exclusion rule. The diagnostic omits the offending value. This check is scoped to one page.
 
@@ -16,7 +16,7 @@ If the checkpoint in the publication failure handler throws, the worker reports 
 
 A daily job with an already checkpointed unordered recovery boundary retries the queue handoff before fetching another page. The worker reports deferral only after both the handoff and retry finish are acknowledged. A job already in the recovery lane continues from its saved page.
 
-Fresh publication fetches must also return the expected number of rows for the requested offset and advertised total. A short intermediate page, empty continuation or inconsistent final page stays on the current cursor. A correctly sized final page can be shorter than the configured page size. Saved pages from v41 do not carry the advertised total, so this check applies when fetching a page. Other search lanes continue to use their existing pagination checks.
+Fresh publication fetches must also return the expected number of rows for the requested offset and advertised total. A short intermediate page, empty continuation or inconsistent final page stays on the current cursor. A correctly sized final page can be shorter than the configured page size. Saved pages from v42 and earlier do not carry the advertised total, so this check applies when fetching a page. Other search lanes continue to use their existing pagination checks.
 
 The advertised total must be a nonnegative safe integer supplied as a number or a digit string. A malformed total produces `INCOMPLETE_SOURCE_PAGE` before any rows are staged. Confirm the total field on the first successful live publication response during release review.
 
@@ -34,4 +34,6 @@ git apply /path/to/publication-identity-guard/worker.patch
 TENDERSCOPE_TEST_WORKER_DIR="$PWD/worker" node --test /path/to/publication-identity-guard/*.test.mjs
 ```
 
-An interactively approved release should confirm the base digest and observe the existing queue. Treat a saved page that remains blocked as a source gap. Its counters and cursor must be preserved pending source review. Rollback restores the exact v41 bundle. The overlay requires no migration or scheduler change.
+Run the [dental classification fixture from PR #62](https://github.com/affvare-coder/Tenderscope/blob/9040d6258828976ffae5a610ca7c967aea0f1e21/ops/worker-overlays/dental-resin-cement/classification.test.mjs) against the patched worker too.
+
+An interactively approved release should confirm the base digest and observe the existing queue. Classify a blocked page using its recorded failure and preserve its counters and cursor. Rollback restores the exact v42 bundle and retains the dental classification fix. The overlay requires no migration or scheduler change.
