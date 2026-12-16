@@ -174,6 +174,23 @@ ${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
   FROM fixture_clock CROSS JOIN fixture_day
 ), candidate_report AS (
 ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candidate_jobs')}
+), first_attempt_cases(job_id, state, page, has_contact, expected_scope) AS (
+  VALUES
+    (9, 'running', 1, false, 'FIRST_ATTEMPT_CLAIMED'),
+    (10, 'running', 1, false, 'SOURCE_GAP_NO_COMPLETED_PAGE'),
+    (11, 'queued', 1, false, 'AWAITING_FIRST_ATTEMPT'),
+    (12, 'running', 1, true, 'PROVISIONAL_NO_COMPLETED_PAGE'),
+    (13, 'running', 2, false, 'PROVISIONAL_NO_COMPLETED_PAGE')
+), first_attempt_jobs AS (
+  SELECT j.id, j.dedupe_key, c.state, 0 AS attempts, 0 AS failure_streak,
+    j.created_at, j.available_at, j.updated_at, j.payload,
+    jsonb_build_object('publication', jsonb_build_object('page', c.page)) AS cursor,
+    jsonb_build_object('publication_pages', 0, 'records_scanned', 0)
+      || CASE WHEN c.has_contact THEN jsonb_build_object('last_gem_contact', clock.at)
+        ELSE '{}'::jsonb END AS stats
+  FROM fixture_jobs j JOIN first_attempt_cases c ON c.job_id = j.id CROSS JOIN fixture_clock clock
+), first_attempt_report AS (
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'first_attempt_jobs')}
 ), checks AS (
   SELECT (a.verified_ordered_window IS NOT DISTINCT FROM c.expected AND
     a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
@@ -255,6 +272,10 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candida
   LEFT JOIN candidate_report a ON a.publication_day = day - c.job_id
   UNION ALL
   SELECT count(*) = 0 FROM candidate_report CROSS JOIN fixture_day WHERE publication_day = day - 20
+  UNION ALL
+  SELECT a.evidence_scope IS NOT DISTINCT FROM c.expected_scope AND NOT a.verified_ordered_window
+  FROM first_attempt_cases c CROSS JOIN fixture_day
+  LEFT JOIN first_attempt_report a ON a.publication_day = day - c.job_id
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / (bool_and(passed)::int) AS all_passed FROM checks;

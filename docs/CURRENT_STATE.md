@@ -1,4 +1,13 @@
-# Current state — 16 December 2026, 20:00 IST
+# Current state — 17 December 2026, 01:07 IST
+
+## GeM recovery report identifies a claimed first attempt
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) identifies a running first attempt before any listing contact, page progress or failure is recorded. A queued job at the same position remains awaiting its first attempt. Both states leave coverage provisional.
+- At about 01:05 IST on 17 December, Supabase showed the daily job running on page 1 with zero recorded failures. By 01:07 IST, it had recorded a network failure and returned to the queue with zero completed pages. The 16 December job still had one completed page after 12 recorded failures. The 15 and 14 December jobs still had zero pages after 22 and 30 failures, respectively. The 3–17 December report showed zero verified windows. The missed-bid count remains unknown.
+- All 68 read-only SQL checks, 170 repository tests and the build passed. Project A still serves worker v42 and uses the baseline dispatcher. The recovery worker and dispatcher changes await interactive release approval.
+- GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 16 December 2026, 20:00 IST
 
 ## GeM recovery validates saved page and row positions
 

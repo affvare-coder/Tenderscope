@@ -115,9 +115,10 @@ SELECT
     WHEN j.id IS NULL THEN 'DAILY_JOB_RECORD_MISSING'
     WHEN NOT j.counters_valid THEN 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'
     WHEN j.completed_pages > 0 THEN 'PROVISIONAL_PARTIAL_PROGRESS'
-    WHEN j.state = 'queued' AND j.attempts = 0 AND j.failure_streak = 0
-      AND j.next_page IS NULL AND j.records_scanned = 0 AND f.job_id IS NULL
-      THEN 'AWAITING_FIRST_ATTEMPT'
+    WHEN j.state IN ('queued', 'running') AND j.attempts = 0 AND j.failure_streak = 0
+      AND coalesce(j.next_page, 1) = 1 AND j.completed_pages = 0 AND j.records_scanned = 0
+      AND j.last_listing_contact_at IS NULL AND f.job_id IS NULL
+      THEN CASE WHEN j.state = 'running' THEN 'FIRST_ATTEMPT_CLAIMED' ELSE 'AWAITING_FIRST_ATTEMPT' END
     WHEN starts_with(f.source_gap_reason, 'OFFICIAL_SOURCE_') THEN 'SOURCE_GAP_NO_COMPLETED_PAGE'
     WHEN f.source_gap_reason IN ('WORKER_PAGE_LIMIT_REACHED', 'PUBLICATION_WORKER_ERROR', 'WORKER_LEASE_EXPIRED')
       THEN 'WORKER_GAP_NO_COMPLETED_PAGE'
