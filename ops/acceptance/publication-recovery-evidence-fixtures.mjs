@@ -16,12 +16,12 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
     (6, 'string error count', 'succeeded', 2, '{"coverage_errors":"0"}', false),
     (7, 'order not proven', 'succeeded', 2, '{"publication_order_verified":false}', false),
     (8, 'coverage not proven', 'succeeded', 2, '{"publication_coverage_status":null}', false),
-    (9, 'overdue queued', 'queued', 2, '{}', false),
-    (10, 'active backoff', 'queued', 0, '{}', false),
-    (11, 'recently eligible', 'queued', 2, '{}', false),
-    (12, 'just eligible no page', 'queued', 0, '{}', false),
+    (9, 'overdue queued', 'queued', 2, '{"last_gem_contact":"2026-12-05T17:29:00+05:30"}', false),
+    (10, 'active backoff', 'queued', 0, '{"last_gem_contact":"2026-12-05T11:57:00Z"}', false),
+    (11, 'recently eligible', 'queued', 2, '{"last_gem_contact":"2026-12-05T12:01:00Z"}', false),
+    (12, 'just eligible no page', 'queued', 0, '{"last_gem_contact":"2026-02-30T00:00:00Z"}', false),
     (13, 'awaiting first attempt', 'queued', 0, '{"publication_order_verified":null,"publication_completed_at":null,"publication_coverage_status":null}', false),
-    (14, 'zero attempts with prior failure', 'queued', 0, '{}', false)
+    (14, 'zero attempts with prior failure', 'queued', 0, '{"last_gem_contact":"2026-09-01T00:00:00Z"}', false)
 ), fixture_clock AS (
   SELECT timestamptz '2026-12-05 12:00:00+00' AS at
 ), fixture_day AS (
@@ -183,6 +183,9 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candida
       ELSE 'PROVISIONAL_NO_COMPLETED_PAGE' END) AND
     a.next_page IS NOT DISTINCT FROM (CASE WHEN c.id IN (1, 13, 14) THEN NULL WHEN c.pages=0 THEN 1 ELSE 3 END) AND
     a.source_gap_reason IS NOT DISTINCT FROM (CASE WHEN c.id IN (10, 14) THEN 'OFFICIAL_SOURCE_NETWORK_ERROR' END) AND
+    a.last_listing_contact_at IS NOT DISTINCT FROM (CASE
+      WHEN c.id = 9 THEN timestamptz '2026-12-05 11:59:00+00'
+      WHEN c.id = 10 THEN timestamptz '2026-12-05 11:57:00+00' END) AND
     a.retry_status IS NOT DISTINCT FROM (CASE
       WHEN c.expected THEN 'COMPLETE_NO_RETRY'
       WHEN c.state <> 'queued' THEN 'NOT_QUEUED'

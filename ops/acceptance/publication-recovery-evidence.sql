@@ -2,6 +2,7 @@
 -- bounded publication cursor fields needed to distinguish progress from full
 -- ordered-window coverage. It never returns payloads, sessions or full cursors.
 -- An absent due-day record is a gap in retained queue evidence.
+-- Listing contact records a fetch. The worker may still be processing that page.
 WITH report_clock AS (
   SELECT statement_timestamp() AT TIME ZONE 'Asia/Kolkata' AS checked_ist
 ), daily_windows AS (
@@ -18,6 +19,8 @@ WITH report_clock AS (
     j.created_at,
     j.available_at,
     j.updated_at,
+    CASE WHEN parsed.listing_contact BETWEEN j.created_at AND statement_timestamp()
+      THEN parsed.listing_contact END AS last_listing_contact_at,
     parsed.next_page,
     CASE WHEN raw.pages IS NULL THEN 0 ELSE parsed.completed_pages END AS completed_pages,
     CASE WHEN raw.scanned IS NULL THEN 0 ELSE parsed.records_scanned END AS records_scanned,
@@ -48,11 +51,15 @@ WITH report_clock AS (
   CROSS JOIN LATERAL (
     SELECT j.cursor #> '{publication,page}' AS page,
       j.stats -> 'publication_pages' AS pages, j.stats -> 'records_scanned' AS scanned,
+      j.stats ->> 'last_gem_contact' AS listing_contact,
       j.stats ->> 'publication_window_start' AS receipt_start, j.payload ->> 'window_start' AS requested_start,
       '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$' AS timestamp_pattern
   ) raw
   CROSS JOIN LATERAL (
     SELECT
+      CASE WHEN raw.listing_contact ~ raw.timestamp_pattern
+        AND pg_input_is_valid(raw.listing_contact, 'timestamp with time zone')
+        THEN raw.listing_contact::timestamptz END AS listing_contact,
       CASE WHEN jsonb_typeof(raw.page) = 'number' AND raw.page::text ~ '^[1-9][0-9]*$'
         AND pg_input_is_valid(raw.page::text, 'integer') THEN raw.page::text::integer END AS next_page,
       CASE WHEN jsonb_typeof(raw.pages) = 'number' AND raw.pages::text ~ '^[0-9]+$'
@@ -134,7 +141,8 @@ SELECT
     ELSE NULL
   END AS eligible_wait_seconds,
   overdue.candidate_continuation_rank,
-  j.updated_at
+  j.updated_at,
+  j.last_listing_contact_at
 FROM daily_windows d
 LEFT JOIN classified_jobs j ON j.publication_day = d.publication_day
 LEFT JOIN overdue_continuations overdue ON overdue.id = j.id

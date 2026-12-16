@@ -1,4 +1,13 @@
-# Current state — 16 December 2026, 04:58 IST
+# Current state — 16 December 2026, 10:00 IST
+
+## GeM recovery report shows the last successful listing fetch
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds `last_listing_contact_at` to the read-only recovery report. It shows a recorded listing fetch within the job timeline alongside the latest failure and completed pages. A fetch timestamp provides no coverage receipt. The report suppresses malformed timestamps and values outside the job timeline.
+- At about 10:00 IST, the 16 December job held at one completed page after six recorded failures, with page 2 next. Its last recorded listing fetch was at 02:16 IST on 16 December, and its latest recorded failure was a network error at 09:25 IST. The 15 and 14 December jobs still had zero completed pages after 20 and 30 failures, respectively. Both had been eligible more than four hours. The 2–16 December report contains zero verified windows. The missed-bid count remains unknown.
+- All 63 read-only SQL checks, 170 repository tests and the build passed. Live Project A still serves worker v42 and uses the baseline dispatcher. The recovery worker and dispatcher changes await interactive release approval.
+- GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified BOQ count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 16 December 2026, 04:58 IST
 
 ## GeM publication preserves HTTP classification for oversized retry hints
 
