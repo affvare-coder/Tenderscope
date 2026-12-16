@@ -1,4 +1,13 @@
-# Current state — 16 December 2026, 15:00 IST
+# Current state — 16 December 2026, 20:00 IST
+
+## GeM recovery validates saved page and row positions
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) checks the saved row index and next page before resuming a publication page. A missing, repeated or skipped continuation and an invalid row index produce a worker commit failure. The worker preserves the saved cursor and counters for retry.
+- Five fixtures reproduced incorrect completion for malformed saved positions. All 77 focused worker tests on the v42 base, 170 repository tests and the build passed. Live readback found no pending pages among 54 active publication and recovery jobs, so the tests establish this behavior in isolation.
+- At about 20:00 IST, the 16 December job had one completed page with page 2 next and ten recorded failures. The 15 and 14 December jobs still had zero completed pages after 20 and 30 failures, respectively. Both had been eligible for retry more than four hours. The 2–16 December report shows zero verified windows. The missed-bid count remains unknown.
+- Project A still serves worker v42 and uses the baseline dispatcher. The recovery changes await interactive release approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 16 December 2026, 15:00 IST
 
 ## GeM publication recalculates the cutoff when resuming a saved page
 
