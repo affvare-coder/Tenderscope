@@ -1,4 +1,13 @@
-# Current state — 16 December 2026, 10:00 IST
+# Current state — 16 December 2026, 15:00 IST
+
+## GeM publication recalculates the cutoff when resuming a saved page
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) checks the order and publication cutoff from saved rows before resuming their processing. A final page with an unknown bid date records source exhaustion without an ordered-window receipt. A stale cutoff on an unordered page leaves the next page available to the recovery lane.
+- Two fixtures reproduced incorrect completion in the previous candidate. A third confirmed that an ordered page older than the window still establishes the cutoff. All 72 focused worker tests on the v42 base, 170 repository tests and the build passed. Live readback found no pending pages among the 54 active publication and recovery jobs, so the tests establish the behavior in isolation.
+- At about 15:00 IST, the 16 December job held at one completed page with page 2 next after seven recorded failures. The 15 and 14 December jobs still had zero completed pages after 20 and 30 failures, respectively. The 2–16 December report contains zero verified windows. The missed-bid count remains unknown.
+- Project A still serves worker v42 and uses the baseline dispatcher. The recovery changes await interactive release approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 16 December 2026, 10:00 IST
 
 ## GeM recovery report shows the last successful listing fetch
 

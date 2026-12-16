@@ -164,7 +164,7 @@ index 8f8eca7..8f36a8a 100644
   const valid=dates.every((date,i)=>Number.isFinite(date)
    &&(i===0?(previous===null||date<=previous):date<=dates[i-1]));
 diff --git a/worker/sync.mjs b/worker/sync.mjs
-index 131bae5..666260c 100644
+index 131bae5..95d3c7b 100644
 --- a/worker/sync.mjs
 +++ b/worker/sync.mjs
 @@ -5,7 +5,7 @@ import {parseBoqCsv,PRODUCT_PARSER_VERSION,PDF_PRODUCT_PARSER_VERSION} from './p
@@ -172,7 +172,7 @@ index 131bae5..666260c 100644
  import {documentFailurePolicy} from './retry-policy.mjs';
  import {checkExpiry} from './retention.mjs';
 -import {PUBLICATION_LANE,publicationBoundary} from './publication.mjs';
-+import {PUBLICATION_LANE,assertPublicationIdentities,publicationBidSetDigest,publicationBoundary} from './publication.mjs';
++import {PUBLICATION_LANE,publicationBidSetDigest,publicationBoundary} from './publication.mjs';
  import {runCadenceSlice} from './cadence.mjs';
 
  export function bidPatch(row, verdict) {
@@ -205,7 +205,7 @@ index 131bae5..666260c 100644
   };
   const finish=(status,error=null)=>db.rpc('finish_sync_job',{p_job_id:job.id,p_lease_token:job.lease_token,p_status:status,p_stats:stats,p_error:error});
   const stage=(row,v,lane)=>db.rpc('stage_sync_candidates',{p_rows:[{bid_number:row.bid_number,row_data:row,classification:v,source_lane:lane,rules_version:rules.version,observed_at:row.observed_at||observed()}]});
-@@ -188,23 +194,41 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -188,23 +194,44 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
     }
     cursor.publication||={from:job.payload.window_start,page:1,previous:null,ordered:true,guard_version:3};
     const sweep=cursor.publication;
@@ -245,13 +245,16 @@ index 131bae5..666260c 100644
       publicationStage='page_commit';
       await checkpoint();
 +    }else{
-+     // Recheck pending pages written by earlier worker revisions before resuming.
-+     assertPublicationIdentities(sweep.pending.rows);
-+     bidSetDigest=await publicationBidSetDigest(sweep.pending.rows,sweep.last_bid_set_digest);
++     // Re-evaluate the saved rows and cutoff using the preceding committed page.
++     const pending=sweep.pending;
++     const boundary=publicationBoundary(pending.rows,{...sweep,observedAt:pending.observed_at});
++     bidSetDigest=await publicationBidSetDigest(pending.rows,sweep.last_bid_set_digest);
++     pending.boundary=boundary;
++     pending.done=pending.next_page===null||boundary.beforeWindow;
      }
      const pending=sweep.pending,context=await pageContext(pending.rows.slice(pending.index));
      while(pending.index<pending.rows.length&&hasTime()){
-@@ -225,6 +249,7 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -225,6 +252,7 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
      await checkpoint();
      if(pending.index<pending.rows.length)break;
      sweep.previous=pending.boundary.previous;sweep.ordered=pending.boundary.ordered;
@@ -259,7 +262,7 @@ index 131bae5..666260c 100644
      stats.publication_pages=(stats.publication_pages||0)+1;
      stats.publication_order_verified=sweep.ordered;stats.publication_window_start=sweep.from;
      stats.publication_excluded_ra_rows=(stats.publication_excluded_ra_rows||0)+(pending.boundary.excludedRaRows||0);
-@@ -233,19 +258,15 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -233,19 +261,15 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
       sweep.recovery_boundary={max_date:new Date(pending.boundary.maxDate).toISOString(),observed_at:pending.observed_at};
       stats.publication_coverage_status='RECOVERY_REQUIRED';
       await checkpoint();
@@ -282,7 +285,7 @@ index 131bae5..666260c 100644
    }
    if(job.payload.kind==='expiry_check'){
     const checks=await checkExpiry({db,gem,hasTime,limit:5,ingest:(row,old)=>processListing({...row,q2_status:row.q2_status==='UNKNOWN'?old.q2_hrk_status:row.q2_status},'expiry-extension-check',row.observed_at,old)});
-@@ -478,16 +499,30 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -478,16 +502,30 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
    }
    await checkpoint();await finish('retry');return {status:'checkpointed',lane:cursor.lane,page:cursor.page,coverage_errors:stats.coverage_errors};
   }catch(error){

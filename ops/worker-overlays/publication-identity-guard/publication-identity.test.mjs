@@ -17,13 +17,13 @@ const repeatedBid = {...unknown, bid_number: 'GEM/2026/B/123', listing_type: 'BI
 const anotherBid = {...repeatedBid, bid_number: 'GEM/2026/B/124'};
 const bidSetDigest = bids => createHash('sha256').update(bids.map(bid => bid.bid_number).sort().join('\n')).digest('hex');
 
-async function runPage(rows, saved = false, previousBids) {
+async function runPage(rows, saved = false, previousBids, savedNextPage = null) {
   const publication = {
     from: '2026-12-11T00:00:00Z', page: 2, previous: now, ordered: true, guard_version: 3,
   };
   if (previousBids) publication.last_bid_set_digest = bidSetDigest(previousBids);
   if (saved) publication.pending = {
-    rows, index: 0, observed_at: observedAt, done: true, next_page: null,
+    rows, index: 0, observed_at: observedAt, done: true, next_page: savedNextPage,
     boundary: {ordered: true, previous: now},
   };
   const job = {id: 'job', lease_token: 'lease', attempts: 1, payload: {kind: 'publication'},
@@ -102,6 +102,33 @@ test('a listing identified as a standalone RA remains excluded even without a no
   assert.equal(finish.p_stats.publication_excluded_ra_rows, 1);
   assert.equal(calls.filter(([name]) => name === 'checkpoint_sync_job').at(-1)[1].p_cursor.publication.last_bid_set_digest, null);
   assert.equal(requests, 1);
+});
+
+test('a saved final page with an unknown date cannot certify ordered coverage', async () => {
+  const {outcome, finish, requests} = await runPage([{...repeatedBid, published_at: null}], true);
+  assert.equal(outcome.status, 'publication_completed');
+  assert.equal(finish.p_stats.publication_coverage_status, 'COMPLETE_SOURCE_END');
+  assert.equal(finish.p_stats.publication_order_verified, false);
+  assert.equal(requests, 0);
+});
+
+test('an ordered saved page older than the window still establishes a cutoff', async () => {
+  const {outcome, finish, requests} = await runPage([repeatedBid], true, undefined, 3);
+  assert.equal(outcome.status, 'publication_completed');
+  assert.equal(finish.p_stats.publication_coverage_status, 'COMPLETE_ORDERED_WINDOW');
+  assert.equal(requests, 0);
+});
+
+test('a stale cutoff on a saved unordered page hands off its remaining pages', async () => {
+  const rows = [repeatedBid, {...anotherBid, published_at: '2026-12-10T04:00:00Z'}];
+  const {outcome, finish, calls, requests} = await runPage(rows, true, undefined, 3);
+  assert.equal(outcome.status, 'publication_recovery_deferred');
+  assert.equal(finish.p_status, 'retry');
+  assert.equal(finish.p_stats.publication_coverage_status, 'RECOVERY_REQUIRED');
+  assert.equal(finish.p_stats.publication_completed_at, undefined);
+  const checkpoints = calls.filter(([name]) => name === 'checkpoint_sync_job');
+  assert.equal(checkpoints.at(-1)[1].p_cursor.publication.page, 3);
+  assert.equal(requests, 0);
 });
 
 test('valid older bids can still establish a cutoff and RA dates do not affect it', () => {

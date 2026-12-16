@@ -6,6 +6,8 @@ An unrecognized normal listing or a repeated normal bid identity within a fresh 
 
 The worker also compares the normal bid identities with the immediately preceding committed page, using one hash in the existing cursor. An identical set is retried even if the row order changed. Partial overlap is allowed. The comparison starts after the first page committed by this candidate. Reverse-auction-only pages do not create a hash.
 
+On resume, the worker recalculates the order and cutoff from the saved page rows and the preceding committed page. It retains the saved row index and source continuation. A final page with an unknown bid date leaves ordered coverage unverified, and a stale cutoff on an unordered page leaves its continuation available for recovery.
+
 Publication completion is reported only after the database acknowledges it. Publication recovery also requires acknowledgement of the recovery completion. A rejected write returns a redacted worker failure without a second write under the same lease. An acknowledged completion survives a failed health refresh, with a separate pending-refresh flag.
 
 When a publication or recovery slice reaches its time budget, the worker reports a checkpoint only after the database acknowledges the retry. A rejected retry returns a redacted worker failure. An ordinary budget pause does not refresh health.
