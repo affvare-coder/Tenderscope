@@ -100,6 +100,11 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
       SELECT 1 FROM available_documents d
       WHERE d.url = s.data #>> '{expected,source_url}'
         AND d.sha256 = s.data #>> '{expected,source_hash}'
+        AND (
+          (s.data #>> '{expected,source_type}' = 'official_boq_csv' AND d.kind = 'boq')
+          OR (s.data #>> '{expected,source_type}' = 'official_bid_pdf'
+            AND d.kind = 'bid' AND d.url = t.source_url)
+        )
     ) AS expected_source_matches,
     CASE WHEN jsonb_typeof(s.data -> 'items') = 'array'
       AND jsonb_typeof(s.data -> 'documents') = 'array' THEN (

@@ -28,6 +28,15 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     ('same hash different URL', '{"expected":{"source_url":"https://bidplus.gem.gov.in/other.csv"}}',
       'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED', 0),
     ('missing expected URL', '{"expected":{"source_url":null}}', 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED', 0),
+    ('missing expected source type', '{"expected":{"source_type":null}}', 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED', 0),
+    ('ATC with matching count source hash', jsonb_build_object('documents', jsonb_build_array(jsonb_build_object(
+      'kind', 'atc', 'official_url', 'https://bidplus.gem.gov.in/fixture-boq.csv',
+      'content_hash', repeat('a', 64), 'availability', 'available'
+    ))), 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED', 0),
+    ('specification with matching count source hash', jsonb_build_object('documents', jsonb_build_array(jsonb_build_object(
+      'kind', 'specification', 'official_url', 'https://bidplus.gem.gov.in/fixture-boq.csv',
+      'content_hash', repeat('a', 64), 'availability', 'available'
+    ))), 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED', 0),
     ('matching but unavailable', jsonb_build_object('documents', jsonb_build_array(jsonb_build_object(
       'official_url', 'https://bidplus.gem.gov.in/fixture-boq.csv',
       'content_hash', repeat('a', 64), 'availability', 'unverified'
@@ -48,7 +57,7 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     item || '{"item_key":"1"}'::jsonb, item || '{"item_key":"2"}'::jsonb), 'certified_rows', '[]'::jsonb,
     'documents', jsonb_build_array(jsonb_build_object('availability', 'available',
       'kind', 'boq', 'official_url', 'https://bidplus.gem.gov.in/fixture-boq.csv', 'content_hash', repeat('a', 64)))) AS data,
-    jsonb_build_object('count', 2, 'verified', true, 'source_hash', repeat('a', 64),
+    jsonb_build_object('count', 2, 'verified', true, 'source_type', 'official_boq_csv', 'source_hash', repeat('a', 64),
       'source_url', 'https://bidplus.gem.gov.in/fixture-boq.csv') AS expected
   FROM (SELECT jsonb_build_object('source_url', 'https://bidplus.gem.gov.in/fixture-boq.csv',
     'source_hash', repeat('a', 64)) AS item) AS pinned_item
@@ -94,6 +103,18 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
         second || '{"spec_url":"https://bidplus.gem.gov.in/fixture-other-bid.pdf"}'::jsonb)),
     'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 0
   FROM cited_rows
+), denominator_cases AS (
+  SELECT name, data || jsonb_build_object(
+    'expected', expected || jsonb_build_object('source_type', 'official_bid_pdf',
+      'source_url', url, 'source_hash', repeat('c', 64)),
+    'documents', (data -> 'documents') || jsonb_build_array(jsonb_build_object(
+      'kind', 'bid', 'availability', 'available', 'official_url', url, 'content_hash', repeat('c', 64))
+    )
+  ) AS data, scope
+  FROM baseline CROSS JOIN (VALUES
+    ('count from current parent PDF', 'https://bidplus.gem.gov.in/fixture-spec.pdf', 'PROVISIONAL_NO_CERTIFIED_ROWS'),
+    ('count from another bid PDF', 'https://bidplus.gem.gov.in/fixture-other-bid.pdf', 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED')
+  ) AS scenarios(name,url,scope)
 ), review_cases(name, page_count, scan_complete, limited, checked, expected_complete) AS (
   VALUES
     ('complete-text', 2, 'true'::jsonb, false, '[{"page":1,"needs_image_review":false},{"page":2,"needs_image_review":false}]'::jsonb, 1),
@@ -128,6 +149,8 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
   FROM baseline
   UNION ALL
   SELECT 1, name, data FROM citation_cases
+  UNION ALL
+  SELECT 1, name, data FROM denominator_cases
   UNION ALL
   SELECT 1, name, data || jsonb_build_object('expected', expected,
     'documents', (data -> 'documents') || jsonb_build_array(jsonb_build_object(
@@ -174,6 +197,9 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
   SELECT a.readiness_scope IS NOT DISTINCT FROM c.scope AND a.matched_certified_rows IS NOT DISTINCT FROM c.matched
     AND a.attachment_availability #> '{specification,with_cached_pages}' = '0'::jsonb
   FROM citation_cases c LEFT JOIN actual a ON a.source_kind = c.name
+  UNION ALL
+  SELECT a.readiness_scope IS NOT DISTINCT FROM c.scope AND a.certified_rows = 0
+  FROM denominator_cases c LEFT JOIN actual a ON a.source_kind = c.name
   UNION ALL
   SELECT a.attachment_availability #> '{atc,with_cached_pages}' IS NOT DISTINCT FROM '1'::jsonb
     AND a.attachment_availability #> '{atc,with_complete_cached_text_review}' IS NOT DISTINCT FROM to_jsonb(c.expected_complete)
