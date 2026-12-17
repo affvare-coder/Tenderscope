@@ -87,14 +87,19 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
       JOIN cached_reviews c USING (kind, url, sha256)
       CROSS JOIN LATERAL (
         SELECT count(*) = c.page_count AND count(DISTINCT page_number) = c.page_count
-          AND bool_and(page_number BETWEEN 1 AND c.page_count AND image_cleared IS TRUE)
+          AND bool_and(page_number BETWEEN 1 AND c.page_count
+            AND image_cleared IS TRUE AND complete_page_text IS TRUE)
           AS pages_complete
         FROM (
           SELECT CASE WHEN jsonb_typeof(page -> 'page') = 'number'
             AND page ->> 'page' ~ '^[1-9][0-9]*$'
             AND pg_input_is_valid(page ->> 'page', 'integer')
             THEN (page ->> 'page')::integer END AS page_number,
-            page -> 'needs_image_review' = 'false'::jsonb AS image_cleared
+            page -> 'needs_image_review' = 'false'::jsonb AS image_cleared,
+            (page #> '{section,page}') = (page -> 'page')
+              AND page #> '{section,truncated}' = 'false'::jsonb
+              AND jsonb_typeof(page #> '{section,text}') = 'string'
+              AND page #>> '{section,text}' ~ '[^[:space:]]' AS complete_page_text
           FROM jsonb_array_elements(c.pages) AS entries(page)
         ) checked
       ) complete

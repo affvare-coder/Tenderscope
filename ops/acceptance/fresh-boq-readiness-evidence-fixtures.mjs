@@ -141,9 +141,19 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     ('out-of-range-page', 1, 'true', false, '[{"page":2,"needs_image_review":false}]', 0),
     ('missing-image-flag', 1, 'true', false, '[{"page":1}]', 0),
     ('limited-scan', 1, 'true', true, '[{"page":1,"needs_image_review":false}]', 0),
-    ('inexact-scan-flag', 1, '"true"', false, '[{"page":1,"needs_image_review":false}]', 0)
+    ('inexact-scan-flag', 1, '"true"', false, '[{"page":1,"needs_image_review":false}]', 0),
+    ('missing-section', 1, 'true', false, '[{"page":1,"needs_image_review":false,"section":null}]', 0),
+    ('blank-section', 1, 'true', false, '[{"page":1,"needs_image_review":false,"section":{"page":1,"text":"   ","truncated":false}}]', 0),
+    ('non-text-section', 1, 'true', false, '[{"page":1,"needs_image_review":false,"section":{"page":1,"text":["Fixture ATC"],"truncated":false}}]', 0),
+    ('wrong-section-page', 1, 'true', false, '[{"page":1,"needs_image_review":false,"section":{"page":2,"text":"Fixture ATC","truncated":false}}]', 0),
+    ('truncated-section', 1, 'true', false, '[{"page":1,"needs_image_review":false,"section":{"page":1,"text":"Fixture ATC","truncated":true}}]', 0)
 ), review_documents AS (
-  SELECT *, 'https://bidplus.gem.gov.in/' || name || '.pdf' AS url
+  SELECT name, page_count, scan_complete, limited, expected_complete,
+    'https://bidplus.gem.gov.in/' || name || '.pdf' AS url,
+    (SELECT jsonb_agg(jsonb_build_object('section', jsonb_build_object(
+      'page', page -> 'page', 'text', 'Fixture attachment text retained on this page.',
+      'truncated', false)) || page)
+      FROM jsonb_array_elements(checked) AS entries(page)) AS checked
   FROM review_cases
 ), sources AS (
   SELECT 1 AS id, name AS source_kind,

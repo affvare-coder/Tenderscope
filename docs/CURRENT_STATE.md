@@ -1,4 +1,12 @@
-# Current state — 17 December 2026, 20:59 IST
+# Current state — 18 December 2026, 02:03 IST
+
+## BOQ readiness checks that cached attachment text exists on each page
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) counts a cached ATC or specification text review as complete only when every page also has nonblank, untruncated text tied to that page number. Missing text, a mismatched page reference and truncated text leave the review incomplete.
+- All 57 read-only SQL checks, 171 repository tests and the build passed. The combined, extracted and reviewed views still show zero complete cached ATC or specification text reviews for both canaries. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. Its cached specification page is flagged for image review. GEM/2026/B/8346659 still lacks a verified count. Both packs remain provisional.
+- At 02:03 IST, the 18 December GeM job had zero completed pages after two recorded failures. The 17 and 16 December jobs each had one completed page with page 2 next. The 4–18 December report showed zero verified windows. Project A still serves worker v42 with the baseline dispatcher. The missed-bid count remains unknown. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+
+## Prior checkpoint — 17 December 2026, 20:59 IST
 
 ## BOQ readiness validates the source of each reported row
 
