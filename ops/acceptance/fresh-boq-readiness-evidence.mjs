@@ -60,7 +60,12 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
         AND NULLIF(btrim(url), '') IS NOT NULL
         AND sha256 ~ '^[0-9a-fA-F]{64}$'
     ), current_items AS (
-      SELECT item ->> 'item_key' AS key, item ->> 'source_url' AS url, item ->> 'source_hash' AS sha256
+      SELECT item ->> 'item_key' AS key, item ->> 'source_url' AS url, item ->> 'source_hash' AS sha256,
+        EXISTS (
+          SELECT 1 FROM available_documents d
+          WHERE d.url = item ->> 'source_url' AND d.sha256 = item ->> 'source_hash'
+            AND (d.kind = 'boq' OR (d.kind = 'bid' AND d.url = t.source_url))
+        ) AS source_matches
       FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.data -> 'items') = 'array'
         THEN s.data -> 'items' END) AS rows(item)
       WHERE item -> 'is_current' IS DISTINCT FROM 'false'::jsonb
@@ -108,8 +113,7 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
     ) AS expected_source_matches,
     CASE WHEN jsonb_typeof(s.data -> 'items') = 'array'
       AND jsonb_typeof(s.data -> 'documents') = 'array' THEN (
-      SELECT count(*) FROM current_items i
-      WHERE EXISTS (SELECT 1 FROM available_documents d WHERE d.url = i.url AND d.sha256 = i.sha256)
+      SELECT count(*) FROM current_items i WHERE i.source_matches
     ) END AS item_source_match_rows,
     CASE WHEN jsonb_typeof(s.data -> 'items') = 'array'
       AND jsonb_typeof(s.data -> 'documents') = 'array'
@@ -135,7 +139,7 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
             )
         )
         AND (
-          SELECT count(*) = 1 AND bool_and(i.url = cert ->> 'url' AND i.sha256 = cert ->> 'sha')
+          SELECT count(*) = 1 AND bool_and(i.source_matches AND i.url = cert ->> 'url' AND i.sha256 = cert ->> 'sha')
           FROM current_items i WHERE i.key = cert ->> 'key'
         )
     ) END AS matched_certified_rows,

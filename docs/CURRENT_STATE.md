@@ -1,4 +1,12 @@
-# Current state — 17 December 2026, 16:01 IST
+# Current state — 17 December 2026, 20:59 IST
+
+## BOQ readiness validates the source of each reported row
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) requires each reported BOQ row and its certification to match an available, hash-pinned BOQ document or the current parent bid PDF. The report still checks specification citations independently. Rows that cite an ATC, a linked specification or a different bid PDF leave the pack provisional.
+- Live Project A showed 15,810 current rows matched to available BOQ documents and two matched to their parent bid PDF. All 52 read-only SQL checks, 171 repository tests and the build passed. The combined, extracted and reviewed views each show 11 source-matched rows and zero certified rows for GEM/2026/B/8353993. GEM/2026/B/8346659 still lacks a verified count. Both packs remain provisional.
+- At 20:59 IST, the 17 and 16 December GeM jobs each had one completed page with page 2 next after 12 and 13 recorded failures, respectively. The 14 and 15 December jobs still had zero completed pages. The 3–17 December report showed zero verified windows. The missed-bid count remains unknown. Project A still serves worker v42 with the baseline dispatcher. [Discovery draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+
+## Prior checkpoint — 17 December 2026, 16:01 IST
 
 ## BOQ readiness checks the source of the expected item count
 

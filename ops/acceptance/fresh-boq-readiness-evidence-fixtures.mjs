@@ -103,6 +103,23 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
         second || '{"spec_url":"https://bidplus.gem.gov.in/fixture-other-bid.pdf"}'::jsonb)),
     'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 0
   FROM cited_rows
+), item_role_cases AS (
+  SELECT name, data || jsonb_build_object(
+    'documents', (data -> 'documents') || jsonb_build_array(jsonb_build_object(
+      'kind', kind, 'availability', 'available', 'official_url', url, 'content_hash', repeat('f', 64))),
+    'items', jsonb_build_array(
+      jsonb_build_object('item_key', '1', 'source_url', url, 'source_hash', repeat('f', 64)),
+      jsonb_build_object('item_key', '2', 'source_url', url, 'source_hash', repeat('f', 64))),
+    'certified_rows', jsonb_build_array(
+      first || jsonb_build_object('url', url, 'sha', repeat('f', 64)),
+      second || jsonb_build_object('url', url, 'sha', repeat('f', 64)))
+  ) AS data, matches_expected
+  FROM cited_rows CROSS JOIN (VALUES
+    ('items from buyer ATC', 'atc', 'https://bidplus.gem.gov.in/fixture-atc.pdf', 0),
+    ('items from linked specification', 'specification', 'https://bidplus.gem.gov.in/fixture-attachment.pdf', 0),
+    ('items from another bid PDF', 'bid', 'https://bidplus.gem.gov.in/fixture-other-bid.pdf', 0),
+    ('items from current parent PDF', 'bid', 'https://bidplus.gem.gov.in/fixture-spec.pdf', 2)
+  ) AS scenarios(name,kind,url,matches_expected)
 ), denominator_cases AS (
   SELECT name, data || jsonb_build_object(
     'expected', expected || jsonb_build_object('source_type', 'official_bid_pdf',
@@ -149,6 +166,8 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
   FROM baseline
   UNION ALL
   SELECT 1, name, data FROM citation_cases
+  UNION ALL
+  SELECT 1, name, data FROM item_role_cases
   UNION ALL
   SELECT 1, name, data FROM denominator_cases
   UNION ALL
@@ -197,6 +216,12 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
   SELECT a.readiness_scope IS NOT DISTINCT FROM c.scope AND a.matched_certified_rows IS NOT DISTINCT FROM c.matched
     AND a.attachment_availability #> '{specification,with_cached_pages}' = '0'::jsonb
   FROM citation_cases c LEFT JOIN actual a ON a.source_kind = c.name
+  UNION ALL
+  SELECT a.item_source_match_rows IS NOT DISTINCT FROM c.matches_expected
+    AND a.matched_certified_rows IS NOT DISTINCT FROM c.matches_expected
+    AND a.readiness_scope IS NOT DISTINCT FROM (CASE WHEN c.matches_expected = 2
+      THEN 'CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED' ELSE 'PROVISIONAL_ITEM_SOURCE_UNMATCHED' END)
+  FROM item_role_cases c LEFT JOIN actual a ON a.source_kind = c.name
   UNION ALL
   SELECT a.readiness_scope IS NOT DISTINCT FROM c.scope AND a.certified_rows = 0
   FROM denominator_cases c LEFT JOIN actual a ON a.source_kind = c.name
