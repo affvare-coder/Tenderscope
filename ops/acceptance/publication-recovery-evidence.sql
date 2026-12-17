@@ -14,6 +14,7 @@ WITH report_clock AS (
     j.id,
     d.publication_day,
     j.state,
+    j.payload ->> 'kind' AS publication_job_kind,
     j.attempts,
     j.failure_streak,
     j.created_at,
@@ -73,10 +74,11 @@ WITH report_clock AS (
         AND pg_input_is_valid(raw.requested_start, 'timestamp with time zone')
         THEN raw.requested_start::timestamptz END AS requested_start
   ) parsed
-  WHERE j.payload ->> 'kind' = 'publication'
+  WHERE j.payload ->> 'kind' IN ('publication', 'publication_recovery')
 ), classified_jobs AS (
   SELECT j.*, (
     j.state = 'succeeded'
+    AND j.publication_job_kind = 'publication'
     AND j.coverage_status = 'COMPLETE_ORDERED_WINDOW'
     AND j.order_preserved
     AND j.window_start_verified
@@ -143,7 +145,8 @@ SELECT
   END AS eligible_wait_seconds,
   overdue.candidate_continuation_rank,
   j.updated_at,
-  j.last_listing_contact_at
+  j.last_listing_contact_at,
+  j.publication_job_kind
 FROM daily_windows d
 LEFT JOIN classified_jobs j ON j.publication_day = d.publication_day
 LEFT JOIN overdue_continuations overdue ON overdue.id = j.id

@@ -1,4 +1,13 @@
-# Current state — 17 December 2026, 01:07 IST
+# Current state — 17 December 2026, 06:05 IST
+
+## Daily GeM reporting retains jobs handed to the recovery lane
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) retains the date, page progress and retry state of daily jobs after the dispatcher moves them to the publication recovery lane. Their ordering remains provisional and their continuation follows the existing recovery lane.
+- A bounded live readback found 28 queued daily jobs in the recovery lane dated 15 October through 29 November. All had completed pages and none had a verified ordered window. These jobs fall outside the standard 15-day report. All 71 read-only SQL checks, 170 repository tests and the build passed.
+- At about 06:05 IST, both the 17 and 16 December jobs had one completed page with page 2 next. They had six and 12 recorded failures, respectively. The 15 and 14 December jobs remained on page 1 after 22 and 30 failures. The 3–17 December report showed zero verified windows. The missed-bid count remains unknown.
+- Project A still serves worker v42 and uses the baseline dispatcher. The recovery worker and dispatcher changes await interactive release approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 17 December 2026, 01:07 IST
 
 ## GeM recovery report identifies a claimed first attempt
 

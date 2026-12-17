@@ -191,6 +191,16 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candida
   FROM fixture_jobs j JOIN first_attempt_cases c ON c.job_id = j.id CROSS JOIN fixture_clock clock
 ), first_attempt_report AS (
 ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'first_attempt_jobs')}
+), daily_recovery_jobs AS (
+  SELECT j.id, j.dedupe_key, j.state, j.attempts, j.failure_streak,
+    j.created_at, j.available_at, j.updated_at, j.cursor, j.stats,
+    j.payload || jsonb_build_object(
+      'kind', CASE WHEN j.id = 11 THEN 'document' ELSE 'publication_recovery' END,
+      'original_kind', 'publication', 'coverage_mode', 'daily_head'
+    ) AS payload
+  FROM fixture_jobs j WHERE j.id IN (1, 9, 11)
+), daily_recovery_report AS (
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_recovery_jobs')}
 ), checks AS (
   SELECT (a.verified_ordered_window IS NOT DISTINCT FROM c.expected AND
     a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
@@ -276,6 +286,18 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'first_a
   SELECT a.evidence_scope IS NOT DISTINCT FROM c.expected_scope AND NOT a.verified_ordered_window
   FROM first_attempt_cases c CROSS JOIN fixture_day
   LEFT JOIN first_attempt_report a ON a.publication_day = day - c.job_id
+  UNION ALL
+  SELECT a.completed_pages = 2 AND a.next_page = 3 AND a.retry_status = 'ELIGIBLE_WAIT_OVER_4H'
+    AND a.candidate_continuation_rank IS NULL AND a.evidence_scope = 'PROVISIONAL_PARTIAL_PROGRESS'
+    AND a.publication_job_kind = 'publication_recovery'
+  FROM fixture_day LEFT JOIN daily_recovery_report a ON a.publication_day = day - 9
+  UNION ALL
+  SELECT NOT a.verified_ordered_window AND a.queue_state = 'succeeded'
+    AND a.evidence_scope = 'PROVISIONAL_PARTIAL_PROGRESS' AND a.completed_pages = 2
+  FROM fixture_day LEFT JOIN daily_recovery_report a ON a.publication_day = day - 1
+  UNION ALL
+  SELECT a.evidence_scope = 'DAILY_JOB_RECORD_MISSING'
+  FROM fixture_day LEFT JOIN daily_recovery_report a ON a.publication_day = day - 11
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / (bool_and(passed)::int) AS all_passed FROM checks;
