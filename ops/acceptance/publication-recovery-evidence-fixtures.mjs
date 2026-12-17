@@ -199,8 +199,16 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'first_a
       'original_kind', 'publication', 'coverage_mode', 'daily_head'
     ) AS payload
   FROM fixture_jobs j WHERE j.id IN (1, 9, 11)
+  UNION ALL
+  SELECT j.id + 100, 'publication-head:' || to_char(day - 20 - j.id, 'YYYY-MM-DD'),
+    j.state, j.attempts, j.failure_streak, j.created_at, j.available_at, j.updated_at,
+    j.cursor, j.stats, j.payload || '{"kind":"publication_recovery"}'::jsonb
+  FROM fixture_jobs j CROSS JOIN fixture_day WHERE j.id IN (1, 9)
 ), daily_recovery_report AS (
 ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_recovery_jobs')}
+), extended_recovery_report AS (
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_recovery_jobs')
+  .replace('false AS include_older_recovery', 'true AS include_older_recovery')}
 ), checks AS (
   SELECT (a.verified_ordered_window IS NOT DISTINCT FROM c.expected AND
     a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
@@ -298,6 +306,18 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_r
   UNION ALL
   SELECT a.evidence_scope = 'DAILY_JOB_RECORD_MISSING'
   FROM fixture_day LEFT JOIN daily_recovery_report a ON a.publication_day = day - 11
+  UNION ALL
+  SELECT count(*) = 0 FROM fixture_day CROSS JOIN daily_recovery_report a
+  WHERE a.publication_day IN (day - 21, day - 29)
+  UNION ALL
+  SELECT a.queue_state = 'queued' AND a.completed_pages = 2 AND a.next_page = 3
+    AND a.retry_status = 'ELIGIBLE_WAIT_OVER_4H' AND NOT a.verified_ordered_window
+  FROM fixture_day LEFT JOIN extended_recovery_report a ON a.publication_day = day - 29
+  UNION ALL
+  SELECT count(*) = 1 AND count(*) FILTER (WHERE a.publication_day = day - 29) = 1
+  FROM fixture_day CROSS JOIN extended_recovery_report a WHERE a.publication_day < day - 14
+  UNION ALL
+  SELECT count(*) = 15 FROM fixture_day CROSS JOIN extended_recovery_report a WHERE a.publication_day >= day - 14
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / (bool_and(passed)::int) AS all_passed FROM checks;

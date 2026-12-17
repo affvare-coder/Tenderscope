@@ -35,7 +35,7 @@ test('publication evidence separates retry liveness from source coverage', () =>
 
 test('publication evidence is read-only and excludes reusable source state', () => {
   const finalProjection = sql.slice(sql.lastIndexOf('\nSELECT\n'));
-  assert.match(sql, /^\s*--[\s\S]*WITH report_clock AS/i);
+  assert.match(sql, /^\s*--[\s\S]*WITH report_options AS/i);
   assert.doesNotMatch(sql, /\b(?:insert|update|delete|truncate|drop|alter|create|grant|revoke)\b/i);
   assert.doesNotMatch(finalProjection, /\b(?:payload|cursor|session|cookies)\b/i);
   assert.doesNotMatch(sql, /f\.error\s+AS/i);

@@ -3,12 +3,30 @@
 -- ordered-window coverage. It never returns payloads, sessions or full cursors.
 -- An absent due-day record is a gap in retained queue evidence.
 -- Listing contact records a fetch. The worker may still be processing that page.
-WITH report_clock AS (
+WITH report_options AS (
+  -- Set true to also see older daily jobs still in the recovery queue.
+  SELECT false AS include_older_recovery
+), report_clock AS (
   SELECT statement_timestamp() AT TIME ZONE 'Asia/Kolkata' AS checked_ist
 ), daily_windows AS (
   SELECT checked_ist::date - days_ago AS publication_day,
     days_ago > 0 OR checked_ist::time >= time '01:00' AS enqueue_due
   FROM report_clock CROSS JOIN generate_series(0, 14) AS days(days_ago)
+  UNION ALL
+  SELECT older.publication_day, true AS enqueue_due
+  FROM report_clock CROSS JOIN report_options
+  JOIN public.sync_jobs queued_recovery ON report_options.include_older_recovery
+    AND queued_recovery.state IN ('queued', 'running')
+    AND queued_recovery.payload ->> 'kind' = 'publication_recovery'
+    AND queued_recovery.dedupe_key ~ '^publication-head:[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+  CROSS JOIN LATERAL (
+    SELECT substring(queued_recovery.dedupe_key FROM length('publication-head:') + 1) AS day_text
+  ) key_parts
+  CROSS JOIN LATERAL (
+    SELECT CASE WHEN pg_input_is_valid(key_parts.day_text, 'date')
+      THEN key_parts.day_text::date END AS publication_day
+  ) older
+  WHERE older.publication_day < checked_ist::date - 14
 ), publication_jobs AS (
   SELECT
     j.id,
