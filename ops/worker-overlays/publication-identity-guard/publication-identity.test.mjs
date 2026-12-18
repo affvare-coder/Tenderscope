@@ -17,9 +17,9 @@ const repeatedBid = {...unknown, bid_number: 'GEM/2026/B/123', listing_type: 'BI
 const anotherBid = {...repeatedBid, bid_number: 'GEM/2026/B/124'};
 const bidSetDigest = bids => createHash('sha256').update(bids.map(bid => bid.bid_number).sort().join('\n')).digest('hex');
 
-async function runPage(rows, saved = false, previousBids, savedFields = {}) {
+async function runPage(rows, saved = false, previousBids, savedFields = {}, previous = now) {
   const publication = {
-    from: '2026-12-11T00:00:00Z', page: 2, previous: now, ordered: true, guard_version: 3,
+    from: '2026-12-11T00:00:00Z', page: 2, previous, ordered: true, guard_version: 3,
   };
   if (previousBids) publication.last_bid_set_digest = bidSetDigest(previousBids);
   if (saved) publication.pending = {
@@ -100,9 +100,22 @@ test('a listing identified as a standalone RA remains excluded even without a no
   assert.equal(outcome.status, 'publication_completed');
   assert.equal(finish.p_status, 'succeeded');
   assert.equal(finish.p_stats.publication_excluded_ra_rows, 1);
+  assert.equal(finish.p_stats.publication_coverage_status, 'COMPLETE_ORDERED_WINDOW');
   assert.equal(calls.filter(([name]) => name === 'checkpoint_sync_job').at(-1)[1].p_cursor.publication.last_bid_set_digest, null);
   assert.equal(requests, 1);
 });
+
+for (const saved of [false, true]) {
+  test(`a ${saved ? 'saved' : 'fresh'} RA-only listing with no dated bid ends without ordered coverage`, async () => {
+    const {outcome, finish, requests} =
+      await runPage([{...unknown, listing_type:'RA'}], saved, undefined, {}, null);
+    assert.equal(outcome.status, 'publication_completed');
+    assert.equal(finish.p_stats.publication_coverage_status, 'COMPLETE_SOURCE_END');
+    assert.equal(finish.p_stats.publication_order_verified, false);
+    assert.equal(finish.p_stats.publication_excluded_ra_rows, 1);
+    assert.equal(requests, saved ? 0 : 1);
+  });
+}
 
 test('a saved final page with an unknown date cannot certify ordered coverage', async () => {
   const {outcome, finish, requests} = await runPage([{...repeatedBid, published_at: null}], true);

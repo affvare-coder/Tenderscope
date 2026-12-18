@@ -10,11 +10,17 @@ const {GemError} = await import(pathToFileURL(resolve(workerPath, 'gem.mjs')));
 const now = Date.parse('2026-12-13T16:30:00Z');
 
 async function complete({saved = false, deferred = false, kind = 'publication', rejected, throws,
-  refreshFails = false, sourceFails = false, checkpointFails = () => false, budgetMs} = {}) {
+  refreshFails = false, sourceFails = false, checkpointFails = () => false, budgetMs, undatedReceipt = false} = {}) {
   const job = {id: 'job', lease_token: 'lease', attempts: 0, payload: {kind},
     cursor: {publication: {page: saved ? null : 2, from: '2026-12-12T00:00:00Z',
       ordered: true, guard_version: 3, complete: saved}},
     stats: {publication_pages: 1, records_scanned: 10}};
+  if (undatedReceipt) {
+    job.cursor.publication.previous = null;
+    job.stats.publication_coverage_status = 'COMPLETE_ORDERED_WINDOW';
+    job.stats.publication_order_verified = true;
+    job.stats.publication_excluded_ra_rows = 10;
+  }
   if (deferred) {
     job.cursor.publication.ordered = false;
     job.cursor.publication.recovery_boundary = {max_date:'2026-12-11T00:00:00Z'};
@@ -41,6 +47,23 @@ async function complete({saved = false, deferred = false, kind = 'publication', 
   const outcome = await runWorker({db, rules: {search: {}}, clock: () => now, gemClient, budgetMs});
   return {outcome, calls};
 }
+
+test('a resumed ordered receipt without a dated bid is corrected before finish', async () => {
+  const {outcome, calls} = await complete({saved:true, undatedReceipt:true});
+  assert.equal(outcome.status, 'publication_completed');
+  assert.deepEqual(calls.map(([name]) => name),
+    ['claim_sync_job', 'checkpoint_sync_job', 'finish_sync_job', 'refresh_sync_health']);
+  const checkpoint = calls[1][1];
+  assert.equal(checkpoint.p_stats.publication_coverage_status, 'COMPLETE_SOURCE_END');
+  assert.equal(checkpoint.p_stats.publication_order_verified, false);
+  assert.deepEqual(calls[2][1].p_stats, checkpoint.p_stats);
+});
+
+test('a resumed undated receipt cannot finish if saving the correction fails', async () => {
+  const {outcome, calls} = await complete({saved:true, undatedReceipt:true, checkpointFails:() => true});
+  assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
+  assert.deepEqual(calls.map(([name]) => name), ['claim_sync_job', 'checkpoint_sync_job']);
+});
 
 for (const saved of [false, true]) {
   test(`publication completion requires finish acknowledgement for a ${saved ? 'saved' : 'fresh'} cursor`, async () => {

@@ -112,10 +112,10 @@ index 7dacb3e..954aeb7 100644
      return { laneId: lane.id, page, rows: data.docs.map(doc => normalizeListing(doc, { lane, sourceUrl: `${GEM_BASE}/${query.sessionPage}`, fetchedAt: observedAt, timestampSemantics: options.timestampSemantics ?? 'gem_display_ist' })), rawCount: data.docs.length, total: data.total, totalPages: Math.ceil(data.total / pageSize), nextPage: complete ? null : page + 1, complete, done: complete, observedAt };
    }
 diff --git a/worker/publication.mjs b/worker/publication.mjs
-index 8f8eca7..8f36a8a 100644
+index 8f8eca7..61bfba2 100644
 --- a/worker/publication.mjs
 +++ b/worker/publication.mjs
-@@ -1,6 +1,36 @@
+@@ -1,16 +1,47 @@
  import {GemError} from './gem.mjs';
 +import {sha256} from './documents.mjs';
 
@@ -153,7 +153,10 @@ index 8f8eca7..8f36a8a 100644
 
  // A cutoff is valid only while the source's latest-publication ordering is
  // proved by every included bid date in every page. Unknown/out-of-order dates make
-@@ -10,7 +40,8 @@ export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',te
+ // the scan continue to the official end, never silently truncate coverage.
+ // Standalone RAs never enter the product, and their dates cannot establish or
+-// invalidate the ordering of normal bids. A page of only RAs cannot end a scan.
++// invalidate the ordering of normal bids. A page of only RAs cannot establish a cutoff.
  export function publicationBoundary(rows,{from,observedAt,previous=null,ordered=true}={}){
   const cutoff=Date.parse(from),observed=Date.parse(observedAt);
   if(!Number.isFinite(cutoff)||!Number.isFinite(observed)||cutoff>observed)throw new GemError('INVALID_WINDOW','Invalid publication recovery window');
@@ -164,7 +167,7 @@ index 8f8eca7..8f36a8a 100644
   const valid=dates.every((date,i)=>Number.isFinite(date)
    &&(i===0?(previous===null||date<=previous):date<=dates[i-1]));
 diff --git a/worker/sync.mjs b/worker/sync.mjs
-index 131bae5..c71c3d1 100644
+index 131bae5..ea92f3d 100644
 --- a/worker/sync.mjs
 +++ b/worker/sync.mjs
 @@ -5,7 +5,7 @@ import {parseBoqCsv,PRODUCT_PARSER_VERSION,PDF_PRODUCT_PARSER_VERSION} from './p
@@ -210,13 +213,11 @@ index 131bae5..c71c3d1 100644
   };
   const finish=(status,error=null)=>db.rpc('finish_sync_job',{p_job_id:job.id,p_lease_token:job.lease_token,p_status:status,p_stats:stats,p_error:error});
   const stage=(row,v,lane)=>db.rpc('stage_sync_candidates',{p_rows:[{bid_number:row.bid_number,row_data:row,classification:v,source_lane:lane,rules_version:rules.version,observed_at:row.observed_at||observed()}]});
-@@ -188,23 +199,52 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -188,23 +199,60 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
     }
     cursor.publication||={from:job.payload.window_start,page:1,previous:null,ordered:true,guard_version:3};
     const sweep=cursor.publication;
--   if(sweep.complete){
--    if(job.payload.kind==='publication_recovery')await db.rpc('record_publication_recovery',{p_job_id:job.id,p_lease_token:job.lease_token,p_action:'complete'});
--    await finish('succeeded');await db.rpc('refresh_sync_health');return {status:'publication_completed',stats};
++   const hasOrderedPublicationEvidence=()=>sweep.ordered===true&&Number.isFinite(sweep.previous);
 +   const finalizePublication=async(status,outcome,recoveryAction)=>{
 +    if(recoveryAction&&!await acknowledgePublicationWrite(()=>db.rpc('record_publication_recovery',{
 +     p_job_id:job.id,p_lease_token:job.lease_token,p_action:recoveryAction,
@@ -228,7 +229,16 @@ index 131bae5..c71c3d1 100644
 +   };
 +   const completePublication=()=>finalizePublication('succeeded','publication_completed',
 +    job.payload.kind==='publication_recovery'?'complete':undefined);
-+   if(sweep.complete)return await completePublication();
+    if(sweep.complete){
+-    if(job.payload.kind==='publication_recovery')await db.rpc('record_publication_recovery',{p_job_id:job.id,p_lease_token:job.lease_token,p_action:'complete'});
+-    await finish('succeeded');await db.rpc('refresh_sync_health');return {status:'publication_completed',stats};
++    if(stats.publication_coverage_status==='COMPLETE_ORDERED_WINDOW'&&!hasOrderedPublicationEvidence()){
++     stats.publication_order_verified=false;
++     stats.publication_coverage_status='COMPLETE_SOURCE_END';
++     if(!await checkpoint().then(()=>true,()=>false))return publicationCommitFailure();
++    }
++    return await completePublication();
++   }
 +   // Recover an interrupted handoff using the already checkpointed next page.
 +   if(job.payload.kind==='publication'&&sweep.ordered===false&&!sweep.pending
 +      &&sweep.recovery_boundary&&stats.publication_coverage_status==='RECOVERY_REQUIRED'){
@@ -267,15 +277,17 @@ index 131bae5..c71c3d1 100644
      }
      const pending=sweep.pending,context=await pageContext(pending.rows.slice(pending.index));
      while(pending.index<pending.rows.length&&hasTime()){
-@@ -225,6 +265,7 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -225,27 +273,24 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
      await checkpoint();
      if(pending.index<pending.rows.length)break;
      sweep.previous=pending.boundary.previous;sweep.ordered=pending.boundary.ordered;
 +    sweep.last_bid_set_digest=bidSetDigest;
      stats.publication_pages=(stats.publication_pages||0)+1;
-     stats.publication_order_verified=sweep.ordered;stats.publication_window_start=sweep.from;
+-    stats.publication_order_verified=sweep.ordered;stats.publication_window_start=sweep.from;
++    stats.publication_order_verified=hasOrderedPublicationEvidence();stats.publication_window_start=sweep.from;
      stats.publication_excluded_ra_rows=(stats.publication_excluded_ra_rows||0)+(pending.boundary.excludedRaRows||0);
-@@ -233,19 +274,15 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+     const done=pending.done;sweep.page=pending.next_page;delete sweep.pending;
+     if(!done&&job.payload.kind==='publication'&&pending.boundary.recoveryRequired){
       sweep.recovery_boundary={max_date:new Date(pending.boundary.maxDate).toISOString(),observed_at:pending.observed_at};
       stats.publication_coverage_status='RECOVERY_REQUIRED';
       await checkpoint();
@@ -285,7 +297,8 @@ index 131bae5..c71c3d1 100644
 +     return await finalizePublication('retry','publication_recovery_deferred','defer');
      }
      if(done){sweep.complete=true;stats.publication_completed_at=observed();
-      stats.publication_coverage_status=pending.boundary.ordered?'COMPLETE_ORDERED_WINDOW':'COMPLETE_SOURCE_END';
+-     stats.publication_coverage_status=pending.boundary.ordered?'COMPLETE_ORDERED_WINDOW':'COMPLETE_SOURCE_END';
++     stats.publication_coverage_status=stats.publication_order_verified?'COMPLETE_ORDERED_WINDOW':'COMPLETE_SOURCE_END';
       await checkpoint();
 -     if(job.payload.kind==='publication_recovery')await db.rpc('record_publication_recovery',{p_job_id:job.id,p_lease_token:job.lease_token,p_action:'complete'});
 -     await finish('succeeded');
@@ -298,7 +311,7 @@ index 131bae5..c71c3d1 100644
    }
    if(job.payload.kind==='expiry_check'){
     const checks=await checkExpiry({db,gem,hasTime,limit:5,ingest:(row,old)=>processListing({...row,q2_status:row.q2_status==='UNKNOWN'?old.q2_hrk_status:row.q2_status},'expiry-extension-check',row.observed_at,old)});
-@@ -478,16 +515,32 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -478,16 +523,32 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
    }
    await checkpoint();await finish('retry');return {status:'checkpointed',lane:cursor.lane,page:cursor.page,coverage_errors:stats.coverage_errors};
   }catch(error){

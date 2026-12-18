@@ -8,6 +8,8 @@ The worker also compares the normal bid identities with the immediately precedin
 
 On resume, the worker recalculates the order and cutoff from the saved page rows and the preceding committed page. It retains the saved row index and source continuation. A final page with an unknown bid date leaves ordered coverage unverified, and a stale cutoff on an unordered page leaves its continuation available for recovery.
 
+An ordered completion receipt requires a finite publication date from at least one normal bid. A scan that reaches the source end after seeing only standalone reverse auctions records source exhaustion. A final auction-only page can preserve ordering established by earlier dated normal bids. When a completed checkpoint already carries an ordered receipt without that evidence, the worker saves the corrected source-end status before finishing.
+
 The saved row index must point within the page or just past its last row. The continuation must advance by one page or explicitly mark the source end. Invalid saved positions produce a worker commit failure and preserve the checkpoint for review.
 
 A saved publication page must also retain at least one source row. An empty saved page produces the same worker commit failure even if its continuation marks the source end.

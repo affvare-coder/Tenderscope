@@ -1,4 +1,13 @@
-# Current state — 18 December 2026, 16:59 IST
+# Current state — 18 December 2026, 22:04 IST
+
+## GeM completion receipts require evidence from a dated bid
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) requires at least one dated normal bid before the worker records an ordered-window receipt. A scan of standalone reverse auctions can record source exhaustion. A final auction-only page can retain ordering established by earlier dated bids. A resumed completion with an unsupported ordered receipt saves a corrected checkpoint before finishing.
+- Four regression fixtures failed on the prior candidate. All 83 focused tests, 170 repository tests and the build passed. Applying and reversing the overlay restored all 34 pinned v42 source files. The live readback found zero auction-only ordered receipts and zero resumable ordered receipts without a dated bid. The defect was reproduced in isolation.
+- At 22:04 IST, the 18 December job was eligible on page 1 after 18 GeM network failures, with zero completed pages. The 17 and 16 December jobs each retained one completed page with page 2 next. The read-only report found zero verified ordered windows among 15 checked. The missed-bid count remains unknown.
+- Project A still serves worker v42 and has 2,430,637 bytes before the ingestion guard. The candidate is staged for interactive release review. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 18 December 2026, 16:59 IST
 
 ## GeM recovery stops after an unconfirmed finalization write
 
