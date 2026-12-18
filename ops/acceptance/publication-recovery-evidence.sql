@@ -38,6 +38,7 @@ WITH report_options AS (
     j.created_at,
     j.available_at,
     j.updated_at,
+    j.lease_until,
     CASE WHEN parsed.listing_contact BETWEEN j.created_at AND statement_timestamp()
       THEN parsed.listing_contact END AS last_listing_contact_at,
     parsed.next_page,
@@ -151,6 +152,11 @@ SELECT
   CASE
     WHEN j.verified_ordered_window THEN 'COMPLETE_NO_RETRY'
     WHEN j.id IS NULL THEN 'NO_JOB_RECORD'
+    WHEN j.state = 'running' THEN CASE
+      WHEN j.lease_until IS NULL THEN 'RUNNING_LEASE_UNAVAILABLE'
+      WHEN j.lease_until > statement_timestamp() THEN 'RUNNING_LEASE_ACTIVE'
+      ELSE 'RUNNING_LEASE_EXPIRED'
+    END
     WHEN j.state <> 'queued' THEN 'NOT_QUEUED'
     WHEN j.available_at > statement_timestamp() THEN 'BACKOFF_ACTIVE'
     WHEN j.available_at <= statement_timestamp() - interval '4 hours' THEN 'ELIGIBLE_WAIT_OVER_4H'
@@ -164,7 +170,8 @@ SELECT
   overdue.candidate_continuation_rank,
   j.updated_at,
   j.last_listing_contact_at,
-  j.publication_job_kind
+  j.publication_job_kind,
+  CASE WHEN j.state = 'running' THEN j.lease_until END AS worker_lease_until
 FROM daily_windows d
 LEFT JOIN classified_jobs j ON j.publication_day = d.publication_day
 LEFT JOIN overdue_continuations overdue ON overdue.id = j.id

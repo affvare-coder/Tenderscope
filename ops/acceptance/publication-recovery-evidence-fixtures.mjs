@@ -38,6 +38,7 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
       ELSE fixture_clock.at
     END AS available_at,
     fixture_clock.at AS updated_at,
+    NULL::timestamptz AS lease_until,
     jsonb_build_object('kind','publication','window_start', start_at) AS payload,
     CASE WHEN id IN (13, 14) THEN '{}'::jsonb
       WHEN id = 1 THEN '{"publication":{"page":null,"complete":true}}'::jsonb
@@ -64,7 +65,7 @@ ${reportAt('(SELECT at FROM fixture_clock)')}
     (3, '2026-12-05T12:00:00Z', true)
 ), receipt_time_jobs AS (
   SELECT j.id, j.dedupe_key, j.state, j.attempts, j.failure_streak, j.created_at,
-    j.available_at, j.updated_at, j.payload, j.cursor,
+    j.available_at, j.updated_at, j.lease_until, j.payload, j.cursor,
     j.stats || jsonb_build_object('publication_completed_at', c.completed_at) AS stats
   FROM fixture_jobs j JOIN receipt_time_cases c ON c.job_id = j.id
 ), receipt_times AS (
@@ -81,7 +82,7 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'receipt
     (8, false, true, interval '1 minute', NULL, false)
 ), window_jobs AS (
   SELECT j.id, j.dedupe_key, 'succeeded'::text AS state, j.attempts, j.failure_streak,
-    j.created_at, j.available_at, j.updated_at,
+    j.created_at, j.available_at, j.updated_at, j.lease_until,
     ('{"kind":"publication"}'::jsonb
       || CASE WHEN c.archived THEN '{"__archived":"synthetic"}'::jsonb ELSE '{}'::jsonb END
       || CASE WHEN c.keep_request THEN jsonb_build_object('window_start', j.created_at +
@@ -107,7 +108,7 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'window_
 ), counter_jobs AS (
   SELECT j.id, j.dedupe_key, CASE WHEN j.id = 8 THEN 'queued' ELSE j.state END AS state,
     j.attempts, j.failure_streak, j.created_at,
-    j.available_at, j.updated_at, j.payload, c.patched_cursor AS cursor,
+    j.available_at, j.updated_at, j.lease_until, j.payload, c.patched_cursor AS cursor,
     j.stats || '{"coverage_errors":0,"publication_completed_at":"2026-12-05T08:00:00Z"}'::jsonb || c.stat_patch AS stats
   FROM fixture_jobs j JOIN counter_cases c ON c.job_id = j.id
 ), counter_reports AS (
@@ -137,7 +138,7 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'counter
   SELECT 12, 1, at - interval '1 minute', at + interval '2 hours', 'TIMEOUT: same timestamp' FROM fixture_clock
 ), no_page_jobs AS (
   SELECT id, dedupe_key, 'queued'::text AS state, attempts, failure_streak, created_at,
-    available_at, updated_at, payload, '{"publication":{"page":1}}'::jsonb AS cursor,
+    available_at, updated_at, lease_until, payload, '{"publication":{"page":1}}'::jsonb AS cursor,
     stats || '{"publication_pages":0,"records_scanned":0}'::jsonb AS stats
   FROM fixture_jobs
 ), classified_failures AS (
@@ -162,28 +163,29 @@ ${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
 ), candidate_jobs AS (
   SELECT j.id, j.dedupe_key, c.state, j.attempts, j.failure_streak, j.created_at,
     clock.at - c.eligible_for AS available_at, clock.at - c.idle_for AS updated_at,
+    j.lease_until,
     j.payload || jsonb_build_object('coverage_mode', c.mode) AS payload, j.cursor,
     j.stats || jsonb_build_object('publication_pages', c.saved_pages) AS stats
   FROM fixture_jobs j JOIN candidate_cases c ON c.job_id = j.id CROSS JOIN fixture_clock clock
   UNION ALL
   SELECT 20, 'publication-head:' || to_char(day - 20, 'YYYY-MM-DD'), 'queued', 9, 1,
     (day - 20 + time '01:00') AT TIME ZONE 'Asia/Kolkata',
-    at - interval '6 hours', at - interval '7 hours',
+    at - interval '6 hours', at - interval '7 hours', NULL::timestamptz,
     '{"kind":"publication","coverage_mode":"daily_head"}'::jsonb,
     '{"publication":{"page":8}}'::jsonb, '{"publication_pages":7,"records_scanned":70}'::jsonb
   FROM fixture_clock CROSS JOIN fixture_day
 ), candidate_report AS (
 ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candidate_jobs')}
-), first_attempt_cases(job_id, state, page, has_contact, expected_scope) AS (
+), first_attempt_cases(job_id, state, page, has_contact, lease_offset, expected_scope, expected_retry) AS (
   VALUES
-    (9, 'running', 1, false, 'FIRST_ATTEMPT_CLAIMED'),
-    (10, 'running', 1, false, 'SOURCE_GAP_NO_COMPLETED_PAGE'),
-    (11, 'queued', 1, false, 'AWAITING_FIRST_ATTEMPT'),
-    (12, 'running', 1, true, 'PROVISIONAL_NO_COMPLETED_PAGE'),
-    (13, 'running', 2, false, 'PROVISIONAL_NO_COMPLETED_PAGE')
+    (9, 'running', 1, false, interval '1 minute', 'FIRST_ATTEMPT_CLAIMED', 'RUNNING_LEASE_ACTIVE'),
+    (10, 'running', 1, false, interval '0', 'SOURCE_GAP_NO_COMPLETED_PAGE', 'RUNNING_LEASE_EXPIRED'),
+    (11, 'queued', 1, false, interval '1 minute', 'AWAITING_FIRST_ATTEMPT', 'ELIGIBLE_WAIT_UNDER_4H'),
+    (12, 'running', 1, true, NULL, 'PROVISIONAL_NO_COMPLETED_PAGE', 'RUNNING_LEASE_UNAVAILABLE'),
+    (13, 'running', 2, false, interval '-1 minute', 'PROVISIONAL_NO_COMPLETED_PAGE', 'RUNNING_LEASE_EXPIRED')
 ), first_attempt_jobs AS (
   SELECT j.id, j.dedupe_key, c.state, 0 AS attempts, 0 AS failure_streak,
-    j.created_at, j.available_at, j.updated_at, j.payload,
+    j.created_at, j.available_at, j.updated_at, clock.at + c.lease_offset AS lease_until, j.payload,
     jsonb_build_object('publication', jsonb_build_object('page', c.page)) AS cursor,
     jsonb_build_object('publication_pages', 0, 'records_scanned', 0)
       || CASE WHEN c.has_contact THEN jsonb_build_object('last_gem_contact', clock.at)
@@ -193,7 +195,7 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candida
 ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'first_attempt_jobs')}
 ), daily_recovery_jobs AS (
   SELECT j.id, j.dedupe_key, j.state, j.attempts, j.failure_streak,
-    j.created_at, j.available_at, j.updated_at, j.cursor, j.stats,
+    j.created_at, j.available_at, j.updated_at, j.lease_until, j.cursor, j.stats,
     j.payload || jsonb_build_object(
       'kind', CASE WHEN j.id = 11 THEN 'document' ELSE 'publication_recovery' END,
       'original_kind', 'publication', 'coverage_mode', 'daily_head'
@@ -201,7 +203,7 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'first_a
   FROM fixture_jobs j WHERE j.id IN (1, 9, 11)
   UNION ALL
   SELECT j.id + 100, 'publication-head:' || to_char(day - 20 - j.id, 'YYYY-MM-DD'),
-    j.state, j.attempts, j.failure_streak, j.created_at, j.available_at, j.updated_at,
+    j.state, j.attempts, j.failure_streak, j.created_at, j.available_at, j.updated_at, j.lease_until,
     j.cursor, j.stats, j.payload || '{"kind":"publication_recovery"}'::jsonb
   FROM fixture_jobs j CROSS JOIN fixture_day WHERE j.id IN (1, 9)
 ), daily_recovery_report AS (
@@ -292,7 +294,9 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_r
   SELECT count(*) = 0 FROM candidate_report CROSS JOIN fixture_day WHERE publication_day = day - 20
   UNION ALL
   SELECT a.evidence_scope IS NOT DISTINCT FROM c.expected_scope AND NOT a.verified_ordered_window
-  FROM first_attempt_cases c CROSS JOIN fixture_day
+    AND a.retry_status IS NOT DISTINCT FROM c.expected_retry
+    AND a.worker_lease_until IS NOT DISTINCT FROM (CASE WHEN c.state = 'running' THEN clock.at + c.lease_offset END)
+  FROM first_attempt_cases c CROSS JOIN fixture_day CROSS JOIN fixture_clock clock
   LEFT JOIN first_attempt_report a ON a.publication_day = day - c.job_id
   UNION ALL
   SELECT a.completed_pages = 2 AND a.next_page = 3 AND a.retry_status = 'ELIGIBLE_WAIT_OVER_4H'

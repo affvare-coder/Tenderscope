@@ -29,6 +29,7 @@ test('publication evidence separates retry liveness from source coverage', () =>
   assert.doesNotMatch(sql, /eligible_wait_seconds[\s\S]{0,120}(?:VERIFIED_COMPLETE_ORDERED_WINDOW|PROVISIONAL_PARTIAL_PROGRESS)/);
   assert.match(sql, /WHEN j\.id IS NULL THEN 'DAILY_JOB_RECORD_MISSING'/);
   assert.match(sql, /WHEN j\.id IS NULL THEN 'NO_JOB_RECORD'/);
+  assert.match(sql, /WHEN j\.lease_until > statement_timestamp\(\) THEN 'RUNNING_LEASE_ACTIVE'/);
   assert.match(sql, /j\.state IN \('queued', 'running'\) AND j\.attempts = 0 AND j\.failure_streak = 0/);
   assert.match(sql, /AND j\.last_listing_contact_at IS NULL AND f\.job_id IS NULL\s+THEN CASE WHEN j\.state = 'running' THEN 'FIRST_ATTEMPT_CLAIMED' ELSE 'AWAITING_FIRST_ATTEMPT' END/);
 });
@@ -38,6 +39,7 @@ test('publication evidence is read-only and excludes reusable source state', () 
   assert.match(sql, /^\s*--[\s\S]*WITH report_options AS/i);
   assert.doesNotMatch(sql, /\b(?:insert|update|delete|truncate|drop|alter|create|grant|revoke)\b/i);
   assert.doesNotMatch(finalProjection, /\b(?:payload|cursor|session|cookies)\b/i);
+  assert.doesNotMatch(finalProjection, /\blease_token\b/i);
   assert.doesNotMatch(sql, /f\.error\s+AS/i);
   assert.match(sql, /source_gap_reason/);
 });

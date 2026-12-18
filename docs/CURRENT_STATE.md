@@ -1,4 +1,13 @@
-# Current state — 17 December 2026, 10:58 IST
+# Current state — 18 December 2026, 07:04 IST
+
+## GeM recovery report shows running worker lease state
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) distinguishes running jobs with active, expired or unavailable leases in the read-only retry report. It shows the expiry time only for running jobs. The report continues to require the ordered-window receipt for verified coverage.
+- All 75 read-only SQL checks, 170 repository tests and the build passed. Fixtures cover the exact expiry boundary, missing leases and a queued job with a stale lease value. The live readback found no running publication jobs at the time of the check.
+- At about 07:04 IST, the 18 December job was in backoff on page 1 after eight recorded network failures. The 17 and 16 December jobs each had one completed page with page 2 next, and the 16 December retry had been eligible for more than four hours. The 4–18 December report showed zero verified windows. The missed-bid count remains unknown.
+- Project A still serves worker v42 with the baseline dispatcher. The recovery worker and dispatcher changes await interactive release approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 17 December 2026, 10:58 IST
 
 ## GeM recovery report can include older queued daily jobs
 
