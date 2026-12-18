@@ -1,4 +1,13 @@
-# Current state — 18 December 2026, 12:02 IST
+# Current state — 18 December 2026, 16:59 IST
+
+## GeM recovery stops after an unconfirmed finalization write
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) returns a redacted worker commit failure if the recovery or finish RPC throws. The result of that write may be unknown. The worker makes no further writes under the same lease in that invocation. Six regressions cover fresh and resumed completion, recovery completion and handoff, budget pauses, and retries after a source failure.
+- The regression tests failed on the prior candidate. All 79 focused tests passed after clean application to the 34-file v42 source, including the dental classification fixture. Reversal restored all 34 pinned files. All 170 repository tests and the build passed.
+- At 16:59 IST, the 18 December job was on page 1 with zero completed pages after 15 recorded GeM network failures. Its next retry was eligible at 17:56 IST. The 16 and 17 December jobs each retained one completed page, with page 2 next and retries eligible for more than four hours. The read-only report found zero verified ordered windows among 15 checked. The missed-bid count remains unknown.
+- Project A still serves worker v42. It held 481,938,579 database bytes, leaving 3,061,421 bytes before the ingestion guard. The candidate awaits interactive release approval. Live BOQ evidence for GEM/2026/B/8353993 still shows 11 extracted rows and zero certified rows, with the specification flagged for image review. GEM/2026/B/8346659 still lacks a verified count and hash-pinned copies of the listed ATC and specification. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 18 December 2026, 12:02 IST
 
 ## GeM recovery rejects an empty saved publication page
 

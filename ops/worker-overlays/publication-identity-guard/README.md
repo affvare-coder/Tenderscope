@@ -14,6 +14,8 @@ A saved publication page must also retain at least one source row. An empty save
 
 Publication completion is reported only after the database acknowledges it. Publication recovery also requires acknowledgement of the recovery completion. A rejected write returns a redacted worker failure without a second write under the same lease. An acknowledged completion survives a failed health refresh, with a separate pending-refresh flag.
 
+If the recovery or finish RPC throws, the database may already have committed the write. The worker reports an unconfirmed commit and stops using that lease for the invocation. This also applies to resumed completion, recovery handoff, budget pauses and source-error retries. The existing queue handles any lease still outstanding.
+
 When a publication or recovery slice reaches its time budget, the worker reports a checkpoint only after the database acknowledges the retry. A rejected retry returns a redacted worker failure. An ordinary budget pause does not refresh health.
 
 When the database rejects a publication checkpoint, the worker stops writing under that lease. A rejection while persisting a source failure, including a rejected retry finish, is reported as a worker commit failure. Acknowledged retries retain the original GeM diagnostic and backoff.

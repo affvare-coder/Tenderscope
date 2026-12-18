@@ -9,7 +9,7 @@ const {runWorker} = await import(pathToFileURL(resolve(workerPath, 'sync.mjs')))
 const {GemError} = await import(pathToFileURL(resolve(workerPath, 'gem.mjs')));
 const now = Date.parse('2026-12-13T16:30:00Z');
 
-async function complete({saved = false, deferred = false, kind = 'publication', rejected,
+async function complete({saved = false, deferred = false, kind = 'publication', rejected, throws,
   refreshFails = false, sourceFails = false, checkpointFails = () => false, budgetMs} = {}) {
   const job = {id: 'job', lease_token: 'lease', attempts: 0, payload: {kind},
     cursor: {publication: {page: saved ? null : 2, from: '2026-12-12T00:00:00Z',
@@ -26,6 +26,7 @@ async function complete({saved = false, deferred = false, kind = 'publication', 
     if (name === 'claim_sync_job') return job;
     if (name === 'checkpoint_sync_job' && checkpointFails(args)) throw new Error('fixture database error');
     if (name === 'refresh_sync_health' && refreshFails) throw new Error('fixture private error');
+    if (name === throws) throw new Error('fixture private database transport error');
     return name !== rejected;
   }};
   const gemClient = {
@@ -140,6 +141,25 @@ test('a rejected source-error retry is reported as a worker failure', async () =
     ['claim_sync_job', 'listing_fetch', 'checkpoint_sync_job', 'finish_sync_job']);
   assert.equal(calls[3][1].p_status, 'retry');
 });
+
+for (const [label, settings, failingRpc] of [
+  ['resumed completion', {saved:true}, 'finish_sync_job'],
+  ['fresh completion', {}, 'finish_sync_job'],
+  ['recovery completion', {saved:true, kind:'publication_recovery'}, 'record_publication_recovery'],
+  ['recovery handoff', {deferred:true}, 'record_publication_recovery'],
+  ['budget pause', {budgetMs:15000}, 'finish_sync_job'],
+  ['source-error retry', {sourceFails:true}, 'finish_sync_job'],
+]) {
+  test(`an unconfirmed ${label} write returns a redacted failure without another write`, async () => {
+    const {outcome, calls} = await complete({...settings, throws:failingRpc});
+    assert.equal(outcome.status, 'source_or_worker_failure');
+    assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
+    assert.equal(outcome.diagnostic.stage, 'page_commit');
+    assert.equal(outcome.stats, undefined);
+    assert.equal(calls.filter(([name]) => name === failingRpc).length, 1);
+    assert.equal(calls.at(-1)[0], failingRpc);
+  });
+}
 
 test('a failed final checkpoint cannot publish newer counters over the saved cursor', async () => {
   const {outcome, calls} = await complete({

@@ -164,7 +164,7 @@ index 8f8eca7..8f36a8a 100644
   const valid=dates.every((date,i)=>Number.isFinite(date)
    &&(i===0?(previous===null||date<=previous):date<=dates[i-1]));
 diff --git a/worker/sync.mjs b/worker/sync.mjs
-index 131bae5..83e13e0 100644
+index 131bae5..c71c3d1 100644
 --- a/worker/sync.mjs
 +++ b/worker/sync.mjs
 @@ -5,7 +5,7 @@ import {parseBoqCsv,PRODUCT_PARSER_VERSION,PDF_PRODUCT_PARSER_VERSION} from './p
@@ -184,7 +184,7 @@ index 131bae5..83e13e0 100644
  const kindForDatabase=kind=>kind.startsWith('boq')?'boq':kind;
  const listingSignature=row=>JSON.stringify([row.gem_id,row.title,row.item,row.item_category||'',row.boq_title,row.quantity]);
  const isRecent=(value,now,maxAge=DOCUMENT_RECHECK_MS)=>!!value&&Date.parse(value)<=now+300000&&now-Date.parse(value)<maxAge;
-@@ -42,6 +43,11 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -42,6 +43,16 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
   if(!job)return {status:'idle'};
   const cursor=job.cursor||{},stats={records_scanned:0,new_bids:0,updated_bids:0,extended_bids:0,documents_checked:0,...job.stats,retry_after_seconds:0};
   let publicationStage=null, publicationPage=null;
@@ -193,10 +193,15 @@ index 131bae5..83e13e0 100644
 +  page:Number.isSafeInteger(publicationPage)&&publicationPage>0?publicationPage:null,
 +  elapsed_ms:Math.max(0,clock()-started),
 + }});
++ // A transport error leaves the result of a lease-bound write unknown.
++ const acknowledgePublicationWrite=async write=>{
++  try{return await write()===true;}
++  catch{return false;}
++ };
   if(job.payload.kind!=='document'&&!cursor.closed_window){
    cursor.closed_window=closedDiscoveryWindow(clock(),rules.search.recently_closed_recheck_days||14);
    const isClosed=lane=>lane?.kind==='keyword'&&lane.status==='bidrastatus';
-@@ -60,7 +66,7 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -60,7 +71,7 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
    stats.coverage_errors=Object.values(cursor.failed_lanes||{}).filter(f=>!f.continuation).length+Object.keys(cursor.failed_bids||{}).length+Object.keys(cursor.head_refresh?.failed||{}).length;
    if(cursor.lanes){stats.total_lanes=cursor.lanes.length;stats.completed_lanes=Math.max(0,cursor.lane-Object.keys(cursor.failed_lanes||{}).filter(k=>k!=='@boq-index').length);}
    const ok=await db.rpc('checkpoint_sync_job',{p_job_id:job.id,p_lease_token:job.lease_token,p_cursor:cursor,p_stats:stats});
@@ -205,7 +210,7 @@ index 131bae5..83e13e0 100644
   };
   const finish=(status,error=null)=>db.rpc('finish_sync_job',{p_job_id:job.id,p_lease_token:job.lease_token,p_status:status,p_stats:stats,p_error:error});
   const stage=(row,v,lane)=>db.rpc('stage_sync_candidates',{p_rows:[{bid_number:row.bid_number,row_data:row,classification:v,source_lane:lane,rules_version:rules.version,observed_at:row.observed_at||observed()}]});
-@@ -188,23 +194,51 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -188,23 +199,52 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
     }
     cursor.publication||={from:job.payload.window_start,page:1,previous:null,ordered:true,guard_version:3};
     const sweep=cursor.publication;
@@ -213,9 +218,10 @@ index 131bae5..83e13e0 100644
 -    if(job.payload.kind==='publication_recovery')await db.rpc('record_publication_recovery',{p_job_id:job.id,p_lease_token:job.lease_token,p_action:'complete'});
 -    await finish('succeeded');await db.rpc('refresh_sync_health');return {status:'publication_completed',stats};
 +   const finalizePublication=async(status,outcome,recoveryAction)=>{
-+    const recoveryAcknowledged=!recoveryAction
-+     || await db.rpc('record_publication_recovery',{p_job_id:job.id,p_lease_token:job.lease_token,p_action:recoveryAction})===true;
-+    if(!recoveryAcknowledged||await finish(status)!==true)return publicationCommitFailure();
++    if(recoveryAction&&!await acknowledgePublicationWrite(()=>db.rpc('record_publication_recovery',{
++     p_job_id:job.id,p_lease_token:job.lease_token,p_action:recoveryAction,
++    })))return publicationCommitFailure();
++    if(!await acknowledgePublicationWrite(()=>finish(status)))return publicationCommitFailure();
 +    if(outcome==='publication_checkpointed')return {status:outcome,stats};
 +    const healthRefreshPending=await db.rpc('refresh_sync_health').then(()=>false,()=>true);
 +    return {status:outcome,stats,...(healthRefreshPending?{health_refresh_pending:true}:{})};
@@ -261,7 +267,7 @@ index 131bae5..83e13e0 100644
      }
      const pending=sweep.pending,context=await pageContext(pending.rows.slice(pending.index));
      while(pending.index<pending.rows.length&&hasTime()){
-@@ -225,6 +259,7 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -225,6 +265,7 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
      await checkpoint();
      if(pending.index<pending.rows.length)break;
      sweep.previous=pending.boundary.previous;sweep.ordered=pending.boundary.ordered;
@@ -269,7 +275,7 @@ index 131bae5..83e13e0 100644
      stats.publication_pages=(stats.publication_pages||0)+1;
      stats.publication_order_verified=sweep.ordered;stats.publication_window_start=sweep.from;
      stats.publication_excluded_ra_rows=(stats.publication_excluded_ra_rows||0)+(pending.boundary.excludedRaRows||0);
-@@ -233,19 +268,15 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -233,19 +274,15 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
       sweep.recovery_boundary={max_date:new Date(pending.boundary.maxDate).toISOString(),observed_at:pending.observed_at};
       stats.publication_coverage_status='RECOVERY_REQUIRED';
       await checkpoint();
@@ -292,7 +298,7 @@ index 131bae5..83e13e0 100644
    }
    if(job.payload.kind==='expiry_check'){
     const checks=await checkExpiry({db,gem,hasTime,limit:5,ingest:(row,old)=>processListing({...row,q2_status:row.q2_status==='UNKNOWN'?old.q2_hrk_status:row.q2_status},'expiry-extension-check',row.observed_at,old)});
-@@ -478,16 +509,30 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -478,16 +515,32 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
    }
    await checkpoint();await finish('retry');return {status:'checkpointed',lane:cursor.lane,page:cursor.page,coverage_errors:stats.coverage_errors};
   }catch(error){
@@ -317,9 +323,11 @@ index 131bae5..83e13e0 100644
 +  const checkpointAcknowledged=await checkpoint().then(()=>true,()=>false);
 +  // finish updates stats without the cursor, so keep both on the last durable
 +  // checkpoint when this write cannot be confirmed.
-+  if(publicationStage&&!checkpointAcknowledged)return publicationCommitFailure();
-+  const finished=await finish(failure.status,safe);
-+  if(publicationStage&&finished!==true)return publicationCommitFailure();
++  if(publicationStage){
++   if(!checkpointAcknowledged||!await acknowledgePublicationWrite(()=>finish(failure.status,safe))){
++    return publicationCommitFailure();
++   }
++  }else await finish(failure.status,safe);
 +  await db.rpc('refresh_sync_health').catch(()=>{});
    return {status:'source_or_worker_failure',error:safe,...(diagnostic?{diagnostic}:{})};
   }
