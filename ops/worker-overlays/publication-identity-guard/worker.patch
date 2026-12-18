@@ -164,7 +164,7 @@ index 8f8eca7..8f36a8a 100644
   const valid=dates.every((date,i)=>Number.isFinite(date)
    &&(i===0?(previous===null||date<=previous):date<=dates[i-1]));
 diff --git a/worker/sync.mjs b/worker/sync.mjs
-index 131bae5..8c70ed2 100644
+index 131bae5..83e13e0 100644
 --- a/worker/sync.mjs
 +++ b/worker/sync.mjs
 @@ -5,7 +5,7 @@ import {parseBoqCsv,PRODUCT_PARSER_VERSION,PDF_PRODUCT_PARSER_VERSION} from './p
@@ -252,7 +252,7 @@ index 131bae5..8c70ed2 100644
 +      || (Number.isSafeInteger(pending.next_page)&&pending.next_page===sweep.page+1);
 +     const validRowIndex=Number.isSafeInteger(pending.index)
 +      &&pending.index>=0&&pending.index<=pending.rows.length;
-+     if(!Number.isSafeInteger(sweep.page)||sweep.page<1||!validContinuation||!validRowIndex){
++     if(!Number.isSafeInteger(sweep.page)||sweep.page<1||!validContinuation||!validRowIndex||pending.rows.length===0){
 +      throw new Error('Invalid saved GeM publication position');
 +     }
 +     bidSetDigest=await publicationBidSetDigest(pending.rows,sweep.last_bid_set_digest);

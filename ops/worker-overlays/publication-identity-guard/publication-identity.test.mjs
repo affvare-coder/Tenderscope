@@ -131,16 +131,17 @@ test('a stale cutoff on a saved unordered page hands off its remaining pages', a
   assert.equal(requests, 0);
 });
 
-for (const [label, savedFields] of [
+for (const [label, savedFields, rows = [repeatedBid]] of [
   ['missing continuation', {next_page: undefined}],
   ['page repeated', {next_page: 2}],
   ['page skipped', {next_page: 4}],
   ['missing row index', {index: undefined}],
   ['row index past the page', {index: 2}],
+  ['empty final page', {}, []],
 ]) {
   test(`an invalid saved position holds the checkpoint: ${label}`, async () => {
     const {outcome, before, checkpoint, finish, calls, requests} =
-      await runPage([repeatedBid], true, undefined, savedFields);
+      await runPage(rows, true, undefined, savedFields);
     assert.equal(outcome.status, 'source_or_worker_failure');
     assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
     assert.equal(outcome.diagnostic.stage, 'page_commit');

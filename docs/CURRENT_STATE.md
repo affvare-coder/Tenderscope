@@ -1,4 +1,13 @@
-# Current state — 18 December 2026, 07:04 IST
+# Current state — 18 December 2026, 12:02 IST
+
+## GeM recovery rejects an empty saved publication page
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) requires saved publication pages to contain source rows. An empty checkpoint returns a worker commit failure and preserves the saved page and counters. A regression fixture showed that the previous candidate could accept an empty final checkpoint and issue a completion receipt.
+- All 78 focused worker tests on the v42 base, 170 repository tests and the build passed. The live readback found zero empty saved pages among 56 active publication jobs. The regression was verified in isolation.
+- At about 12:02 IST, the 18 December job was in backoff on page 1 after 11 recorded network failures. The 17 and 16 December jobs each still had one completed page with page 2 next. The 4–18 December report showed zero verified windows. The missed-bid count remains unknown.
+- Project A still serves worker v42 with the baseline dispatcher. The recovery worker and dispatcher changes await interactive release approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 18 December 2026, 07:04 IST
 
 ## GeM recovery report shows running worker lease state
 

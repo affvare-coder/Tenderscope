@@ -10,6 +10,8 @@ On resume, the worker recalculates the order and cutoff from the saved page rows
 
 The saved row index must point within the page or just past its last row. The continuation must advance by one page or explicitly mark the source end. Invalid saved positions produce a worker commit failure and preserve the checkpoint for review.
 
+A saved publication page must also retain at least one source row. An empty saved page produces the same worker commit failure even if its continuation marks the source end.
+
 Publication completion is reported only after the database acknowledges it. Publication recovery also requires acknowledgement of the recovery completion. A rejected write returns a redacted worker failure without a second write under the same lease. An acknowledged completion survives a failed health refresh, with a separate pending-refresh flag.
 
 When a publication or recovery slice reaches its time budget, the worker reports a checkpoint only after the database acknowledges the retry. A rejected retry returns a redacted worker failure. An ordinary budget pause does not refresh health.
