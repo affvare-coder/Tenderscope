@@ -21,6 +21,7 @@ WITH d AS MATERIALIZED (
  WHEN candidate_deadline IS NULL THEN 'unknown_candidate_deadline'
  WHEN candidate_deadline>retired_deadline THEN 'later_candidate_deadline_requires_official_confirmation'
  WHEN observed_at>retired_at THEN 'reobserved_without_later_deadline'
+ WHEN updated_at>retired_at THEN 'job_updated_after_retirement'
  WHEN candidate_state IS DISTINCT FROM 'excluded' THEN 'nonexcluded_only_at_or_before_retirement'
  ELSE 'excluded_at_or_before_retirement' END AS class
  FROM e
