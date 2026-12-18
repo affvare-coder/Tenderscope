@@ -1,4 +1,13 @@
-# Current state — 5 December 2026, 16:02 IST
+# Current state — 19 December 2026, 03:07 IST
+
+## Archive audit separates jobs updated after bid retirement
+
+- Draft [PR #59](https://github.com/affvare-coder/Tenderscope/pull/59) flags 246 archived document jobs whose job record changed after retirement even though the associated candidate evidence was older. One separate job still has a later candidate deadline that needs official source confirmation. The report keeps both groups distinct from the 4,692 jobs whose job and candidate records were dated at or before retirement. A later update can be bookkeeping. The audit establishes which records need investigation before any compaction.
+- The 4,692 rows total 4,020,200 bytes of stored row data. This does not establish recoverable database allocation. The report and regression fixture ran as read-only PostgreSQL queries. Two regression cases reproduced the old grouping, then all eight passed. All 169 repository tests and the build passed.
+- Project A was at 482,839,699 database bytes at 03:07 IST, leaving 2,160,301 bytes before the ingestion guard. On the separate [GeM recovery draft](https://github.com/affvare-coder/Tenderscope/pull/56), the 19 December job showed four recorded network failures and zero completed pages. The 18 December job showed 20 failures and zero pages. The 17 and 16 December jobs each retained one page. Zero of 15 checked windows had verified ordered coverage. The missed-bid count remains unknown.
+- GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 5 December 2026, 16:02 IST
 
 ## Read-only GeM recovery reporting merged
 
