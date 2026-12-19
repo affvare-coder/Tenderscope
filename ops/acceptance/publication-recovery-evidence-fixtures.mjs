@@ -58,6 +58,12 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
   FROM fixture_clock CROSS JOIN (VALUES (10), (14)) AS failed(job_id)
 ), actual AS (
 ${reportAt('(SELECT at FROM fixture_clock)')}
+), legacy_receipt_jobs AS (
+  SELECT id, dedupe_key, state, attempts, failure_streak, created_at, available_at, updated_at, lease_until,
+    payload, cursor, stats || '{"publication_coverage_status":"PROVISIONAL_LEGACY_CHECKPOINT"}'::jsonb AS stats
+  FROM fixture_jobs WHERE id = 1
+), legacy_receipt_report AS (
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'legacy_receipt_jobs')}
 ), receipt_time_cases(job_id, completed_at, expected_verified) AS (
   VALUES
     (1, '2026-12-03T19:29:59Z', false),
@@ -236,6 +242,10 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_r
       ELSE NULL::bigint END)
   ) AS passed
   FROM cases c CROSS JOIN fixture_day LEFT JOIN actual a ON a.publication_day = day - c.id
+  UNION ALL
+  SELECT a.queue_state = 'succeeded' AND a.evidence_scope = 'PROVISIONAL_LEGACY_CHECKPOINT'
+    AND NOT a.verified_ordered_window AND a.verified_receipt_completed_at IS NULL
+  FROM fixture_day LEFT JOIN legacy_receipt_report a ON a.publication_day = day - 1
   UNION ALL
   SELECT count(*) = 1 AND bool_and(evidence_scope = 'DAILY_JOB_RECORD_MISSING'
     AND retry_status = 'NO_JOB_RECORD' AND NOT verified_ordered_window

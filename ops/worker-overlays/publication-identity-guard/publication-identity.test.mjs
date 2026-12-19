@@ -17,17 +17,20 @@ const repeatedBid = {...unknown, bid_number: 'GEM/2026/B/123', listing_type: 'BI
 const anotherBid = {...repeatedBid, bid_number: 'GEM/2026/B/124'};
 const bidSetDigest = bids => createHash('sha256').update(bids.map(bid => bid.bid_number).sort().join('\n')).digest('hex');
 
-async function runPage(rows, saved = false, previousBids, savedFields = {}, previous = now) {
+async function runPage(rows, saved = false, previousBids, savedFields = {}, previous = now,
+  {page = 2, guardVersion = 4, completedPages = 1, strictPages = completedPages} = {}) {
   const publication = {
-    from: '2026-12-11T00:00:00Z', page: 2, previous, ordered: true, guard_version: 3,
+    from: '2026-12-11T00:00:00Z', page, previous, ordered: true, guard_version: guardVersion,
   };
+  if (guardVersion === 4) publication.strict_pages = strictPages;
   if (previousBids) publication.last_bid_set_digest = bidSetDigest(previousBids);
   if (saved) publication.pending = {
     rows, index: 0, observed_at: observedAt, done: true, next_page: null,
-    boundary: {ordered: true, previous: now}, ...savedFields,
+    boundary: {ordered: true, previous: now}, strict_page: guardVersion === 4, ...savedFields,
   };
   const job = {id: 'job', lease_token: 'lease', attempts: 1, payload: {kind: 'publication'},
-    cursor: {publication}, stats: {publication_pages: 1, records_scanned: saved ? 10 + rows.length : 10}};
+    cursor: {publication}, stats: {publication_pages: completedPages,
+      records_scanned: completedPages * 10 + (saved ? rows.length : 0)}};
   const before = structuredClone(job);
   const calls = [];
   const db = {async rpc(name, args) {
@@ -35,18 +38,52 @@ async function runPage(rows, saved = false, previousBids, savedFields = {}, prev
     return name === 'claim_sync_job' ? job : true;
   }};
   let requests = 0;
+  const fetchedPages = [];
   const gemClient = {
     exportState: () => undefined,
-    async getPage() {
+    async getPage(_lane, requestedPage) {
       requests++;
+      fetchedPages.push(requestedPage);
       return {rows, observedAt, rawCount: rows.length, nextPage: null, complete: true};
     },
   };
   const outcome = await runWorker({db, rules: {search: {}}, clock: () => now, gemClient});
   const checkpoint = calls.find(([name]) => name === 'checkpoint_sync_job')[1];
   const finish = calls.find(([name]) => name === 'finish_sync_job')[1];
-  return {outcome, before, checkpoint, finish, calls, requests};
+  return {outcome, before, checkpoint, finish, calls, requests, fetchedPages};
 }
+
+test('a legacy continuation keeps its completed pages without promoting the whole window', async () => {
+  const {outcome, finish, fetchedPages} = await runPage([repeatedBid], false, undefined, {}, now,
+    {guardVersion:3});
+  assert.equal(outcome.status, 'publication_completed');
+  assert.deepEqual(fetchedPages, [2]);
+  assert.equal(finish.p_stats.publication_pages, 2);
+  assert.equal(finish.p_stats.publication_coverage_status, 'PROVISIONAL_LEGACY_CHECKPOINT');
+  assert.equal(finish.p_stats.publication_order_verified, false);
+});
+
+test('a saved legacy first page cannot acquire the newer guard on resume', async () => {
+  const {finish, fetchedPages} = await runPage([repeatedBid], true, undefined, {}, null,
+    {guardVersion:3, page:1, completedPages:0});
+  assert.deepEqual(fetchedPages, []);
+  assert.equal(finish.p_stats.publication_coverage_status, 'PROVISIONAL_LEGACY_CHECKPOINT');
+  assert.equal(finish.p_stats.publication_order_verified, false);
+});
+
+test('a page advanced by an older worker after rollback leaves the resumed receipt provisional', async () => {
+  const {finish, fetchedPages} = await runPage([repeatedBid], false, undefined, {}, now, {strictPages:0});
+  assert.deepEqual(fetchedPages, [2]);
+  assert.equal(finish.p_stats.publication_coverage_status, 'PROVISIONAL_LEGACY_CHECKPOINT');
+});
+
+test('a legacy job with no page evidence can adopt the new guard on page one', async () => {
+  const {finish, fetchedPages, checkpoint} = await runPage([repeatedBid], false, undefined, {}, null,
+    {guardVersion:3, page:1, completedPages:0});
+  assert.deepEqual(fetchedPages, [1]);
+  assert.equal(checkpoint.p_cursor.publication.guard_version, 4);
+  assert.equal(finish.p_stats.publication_coverage_status, 'COMPLETE_ORDERED_WINDOW');
+});
 
 for (const saved of [false, true]) {
   test(`a replay of the preceding page holds the ${saved ? 'saved' : 'fetched'} cursor`, async () => {

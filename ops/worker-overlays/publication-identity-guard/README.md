@@ -10,6 +10,8 @@ On resume, the worker recalculates the order and cutoff from the saved page rows
 
 An ordered completion receipt requires a finite publication date from at least one normal bid. A scan that reaches the source end after seeing only standalone reverse auctions records source exhaustion. A final auction-only page can preserve ordering established by earlier dated normal bids. When a completed checkpoint already carries an ordered receipt without that evidence, the worker saves the corrected source-end status before finishing.
 
+The new guard records how many pages passed the stricter checks from page one. An unstarted page-one retry can adopt it. Existing pages continue from the saved position without a rescan. If a scan completes with pages saved by an older worker, including after a rollback, it records `PROVISIONAL_LEGACY_CHECKPOINT`. A completed legacy receipt reclaimed before finalization is corrected before the finish write. Already finished historical receipts are outside this change.
+
 The saved row index must point within the page or just past its last row. The continuation must advance by one page or explicitly mark the source end. Invalid saved positions produce a worker commit failure and preserve the checkpoint for review.
 
 A saved publication page must also retain at least one source row. An empty saved page produces the same worker commit failure even if its continuation marks the source end.

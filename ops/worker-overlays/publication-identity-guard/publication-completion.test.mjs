@@ -10,13 +10,14 @@ const {GemError} = await import(pathToFileURL(resolve(workerPath, 'gem.mjs')));
 const now = Date.parse('2026-12-13T16:30:00Z');
 
 async function complete({saved = false, deferred = false, kind = 'publication', rejected, throws,
-  refreshFails = false, sourceFails = false, checkpointFails = () => false, budgetMs, undatedReceipt = false} = {}) {
+  refreshFails = false, sourceFails = false, checkpointFails = () => false, budgetMs, undatedReceipt = false,
+  legacyReceipt = false} = {}) {
   const job = {id: 'job', lease_token: 'lease', attempts: 0, payload: {kind},
     cursor: {publication: {page: saved ? null : 2, from: '2026-12-12T00:00:00Z',
-      ordered: true, guard_version: 3, complete: saved}},
+      ordered: true, guard_version: legacyReceipt ? 3 : 4, strict_pages: legacyReceipt ? undefined : 1, complete: saved}},
     stats: {publication_pages: 1, records_scanned: 10}};
-  if (undatedReceipt) {
-    job.cursor.publication.previous = null;
+  if (undatedReceipt || legacyReceipt) {
+    job.cursor.publication.previous = undatedReceipt ? null : now;
     job.stats.publication_coverage_status = 'COMPLETE_ORDERED_WINDOW';
     job.stats.publication_order_verified = true;
     job.stats.publication_excluded_ra_rows = 10;
@@ -47,6 +48,16 @@ async function complete({saved = false, deferred = false, kind = 'publication', 
   const outcome = await runWorker({db, rules: {search: {}}, clock: () => now, gemClient, budgetMs});
   return {outcome, calls};
 }
+
+test('a previously saved legacy receipt is corrected before the finish write', async () => {
+  const {outcome, calls} = await complete({saved:true, legacyReceipt:true});
+  assert.equal(outcome.status, 'publication_completed');
+  assert.deepEqual(calls.map(([name]) => name),
+    ['claim_sync_job', 'checkpoint_sync_job', 'finish_sync_job', 'refresh_sync_health']);
+  assert.equal(calls[1][1].p_stats.publication_coverage_status, 'PROVISIONAL_LEGACY_CHECKPOINT');
+  assert.equal(calls[1][1].p_stats.publication_order_verified, false);
+  assert.deepEqual(calls[2][1].p_stats, calls[1][1].p_stats);
+});
 
 test('a resumed ordered receipt without a dated bid is corrected before finish', async () => {
   const {outcome, calls} = await complete({saved:true, undatedReceipt:true});

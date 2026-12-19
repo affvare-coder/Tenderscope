@@ -1,4 +1,13 @@
-# Current state — 18 December 2026, 22:04 IST
+# Current state — 19 December 2026, 18:05 IST
+
+## GeM coverage requires a validated page history
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) records ordered-window coverage only after the current worker has validated every page in the saved history. The worker resumes older checkpoints at their saved page. A completed scan with an older or mixed page history receives `PROVISIONAL_LEGACY_CHECKPOINT`. The read-only report shows that receipt as provisional coverage. A worker rollback can advance the saved position, but those pages will have no validation record under the new guard.
+- At 18:05 IST, the 19 December job had completed two pages and was queued for page 3 after 16 attempts. The 18 December job had completed one page and was in backoff before page 2 after 24 attempts. The 16 and 17 December jobs each had one completed page and had been eligible to retry page 2 for more than four hours. GeM network failures remain a source gap. The read-only report checked 15 windows and found zero verified. The missed-bid count remains unknown. A separate queue read found 55 active publication and recovery jobs with saved progress from the previous worker.
+- On the pinned v42 source, all 88 focused worker tests passed and reversing the overlay restored all 34 pinned files. All 76 SQL fixture assertions, 170 repository tests, and the build passed.
+- Project A still serves worker v42. At 18:05 IST it held 483,478,675 database bytes, leaving 1,521,325 bytes before the ingestion guard. The worker changes await interactive release approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 18 December 2026, 22:04 IST
 
 ## GeM completion receipts require evidence from a dated bid
 

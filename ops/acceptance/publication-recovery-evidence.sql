@@ -135,6 +135,7 @@ SELECT
     WHEN j.verified_ordered_window THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
     WHEN j.id IS NULL THEN 'DAILY_JOB_RECORD_MISSING'
     WHEN NOT j.counters_valid THEN 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'
+    WHEN j.coverage_status = 'PROVISIONAL_LEGACY_CHECKPOINT' THEN 'PROVISIONAL_LEGACY_CHECKPOINT'
     WHEN j.completed_pages > 0 THEN 'PROVISIONAL_PARTIAL_PROGRESS'
     WHEN j.state IN ('queued', 'running') AND j.attempts = 0 AND j.failure_streak = 0
       AND coalesce(j.next_page, 1) = 1 AND j.completed_pages = 0 AND j.records_scanned = 0
