@@ -1,4 +1,13 @@
-# Current state — 5 December 2026, 16:02 IST
+# Current state — 19 December 2026, 07:58 IST
+
+## Private capacity sampling uses the existing health job owner
+
+- Draft [PR #58](https://github.com/affvare-coder/Tenderscope/pull/58) limits the proposed private snapshot write to `postgres`. Live Supabase confirms that the active health cron already runs as `postgres`, the writer uses invoker rights and retains the pinned fingerprint, and `service_role` can call the writer. Worker RPC calls skip the proposed snapshot and still return existing health data. No table grants or new schedule are required.
+- The previous wrapper attempted the write for every caller in the role fixture. All five role cases and nine capacity band cases now pass as read-only PostgreSQL queries. All 169 repository tests and the build passed. The disposable apply and rollback test with the actual scheduled and worker roles remains a release gate. The private snapshot table is absent from Project A.
+- Project A held 482,995,347 bytes at 07:58 IST, giving 2,004,653 bytes before the ingestion guard. The 19 December GeM job was in backoff with nine network failures and zero completed pages. The 18 December job had 21 failures and zero completed pages. The 17 and 16 December jobs each retained one page. Zero of 15 checked windows had verified ordered coverage. The missed-bid count remains unknown. [GeM recovery draft](https://github.com/affvare-coder/Tenderscope/pull/56)
+- GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified count. Both packs remain provisional. [BOQ draft](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 5 December 2026, 16:02 IST
 
 ## Read-only GeM recovery reporting merged
 

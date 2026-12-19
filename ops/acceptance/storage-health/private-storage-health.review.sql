@@ -3,6 +3,13 @@ BEGIN;
 SET LOCAL lock_timeout='2s';
 DO $guard$
 BEGIN
+ IF current_user <> 'postgres' OR NOT EXISTS (
+  SELECT FROM pg_proc
+  WHERE oid='public.refresh_sync_health()'::regprocedure
+    AND pg_get_userbyid(proowner)='postgres' AND NOT prosecdef
+ ) THEN
+  RAISE EXCEPTION 'Private storage sampling requires the reviewed postgres invoker and writer owner';
+ END IF;
  IF md5(pg_get_functiondef('public.refresh_sync_health()'::regprocedure)) IS DISTINCT FROM '509c2976d8c73c5c44706ad34303ee6b' THEN
   RAISE EXCEPTION 'Health writer drifted; review the current function before applying';
  END IF;
@@ -23,15 +30,17 @@ DECLARE
  definition text:=pg_get_functiondef(target);
  needle text:=E'\n return h;';
  wrapper text:=$capture$
- -- Private readback only; do not expose exact bytes in the public health JSON.
- BEGIN
-  INSERT INTO tenderscope_private.storage_health_snapshot(singleton,database_bytes,checked_at)
-   VALUES (true,pg_database_size(current_database()),clock_timestamp())
-   ON CONFLICT (singleton) DO UPDATE
-   SET database_bytes=EXCLUDED.database_bytes, checked_at=EXCLUDED.checked_at;
- EXCEPTION WHEN OTHERS THEN
-  RAISE LOG 'TenderScope private storage sample failed (SQLSTATE %)', SQLSTATE;
- END;
+ -- The scheduled owner can sample; worker RPC callers still return health.
+ IF current_user = 'postgres' THEN
+  BEGIN
+   INSERT INTO tenderscope_private.storage_health_snapshot(singleton,database_bytes,checked_at)
+    VALUES (true,pg_database_size(current_database()),clock_timestamp())
+    ON CONFLICT (singleton) DO UPDATE
+    SET database_bytes=EXCLUDED.database_bytes, checked_at=EXCLUDED.checked_at;
+  EXCEPTION WHEN OTHERS THEN
+   RAISE LOG 'TenderScope private storage sample failed (SQLSTATE %)', SQLSTATE;
+  END;
+ END IF;
 $capture$;
 BEGIN
  IF (length(definition)-length(replace(definition,needle,'')))/length(needle)<>1 THEN
