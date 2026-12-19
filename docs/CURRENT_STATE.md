@@ -1,4 +1,13 @@
-# Current state — 19 December 2026, 18:05 IST
+# Current state — 19 December 2026, 23:05 IST
+
+## GeM validation evidence survives job archiving
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) stores the validated page count in job stats, which survive cursor archiving. The report keeps a completed scan provisional if the validated count differs from completed pages, including when the older worker finished it after a rollback. Read-only Project A evidence showed 14 historical ordered receipts with archived cursors and none with the new count. The 30 November receipt still passed the historical checks.
+- At 23:05 IST, the 19 December job still had two completed pages, with page 3 next after 18 attempts. The 18 December job still had one completed page, with page 2 next after 25 attempts. Both could retry. The 16 and 17 December jobs had each completed one page and had been eligible to retry for more than four hours. The 15-window report found zero verified windows. A six-hour sample recorded three GeM network failures at listing headers and one at session headers. Their underlying cause and the missed-bid count remain unknown.
+- All 88 focused worker tests, 85 SQL checks, 170 repository tests, and the build passed. Reversing the overlay restored all 34 pinned v42 source files. The live report was read-only.
+- Project A serves worker v42. At 23:05 IST it held 483,658,899 database bytes, leaving 1,341,101 bytes before the ingestion guard. The worker changes await interactive release approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 19 December 2026, 18:05 IST
 
 ## GeM coverage requires a validated page history
 

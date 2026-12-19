@@ -52,6 +52,13 @@ WITH report_options AS (
       AND (raw.scanned IS NULL OR parsed.records_scanned IS NOT NULL) AS counters_valid,
     ((j.stats -> 'publication_order_verified') IS NOT DISTINCT FROM 'true'::jsonb) AS order_preserved,
     j.stats ->> 'publication_coverage_status' AS coverage_status,
+    -- Archived jobs lose the cursor but retain stats. Older workers can
+    -- increase publication_pages without increasing publication_validated_pages.
+    CASE WHEN (j.stats ? 'publication_validated_pages')
+        OR j.cursor #>> '{publication,guard_version}' = '4'
+      THEN (j.stats -> 'publication_validated_pages' = to_jsonb(parsed.completed_pages)) IS TRUE
+      ELSE true
+    END AS validation_history_matches,
     parsed.receipt_start,
     (parsed.receipt_start < j.created_at AND (
       parsed.receipt_start = parsed.requested_start
@@ -99,6 +106,7 @@ WITH report_options AS (
     j.state = 'succeeded'
     AND j.publication_job_kind = 'publication'
     AND j.coverage_status = 'COMPLETE_ORDERED_WINDOW'
+    AND j.validation_history_matches
     AND j.order_preserved
     AND j.window_start_verified
     AND j.completed_at BETWEEN j.created_at AND statement_timestamp()
@@ -135,7 +143,9 @@ SELECT
     WHEN j.verified_ordered_window THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
     WHEN j.id IS NULL THEN 'DAILY_JOB_RECORD_MISSING'
     WHEN NOT j.counters_valid THEN 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'
-    WHEN j.coverage_status = 'PROVISIONAL_LEGACY_CHECKPOINT' THEN 'PROVISIONAL_LEGACY_CHECKPOINT'
+    WHEN j.coverage_status = 'PROVISIONAL_LEGACY_CHECKPOINT'
+      OR (j.state = 'succeeded' AND j.coverage_status = 'COMPLETE_ORDERED_WINDOW'
+        AND NOT j.validation_history_matches) THEN 'PROVISIONAL_LEGACY_CHECKPOINT'
     WHEN j.completed_pages > 0 THEN 'PROVISIONAL_PARTIAL_PROGRESS'
     WHEN j.state IN ('queued', 'running') AND j.attempts = 0 AND j.failure_streak = 0
       AND coalesce(j.next_page, 1) = 1 AND j.completed_pages = 0 AND j.records_scanned = 0

@@ -22,7 +22,6 @@ async function runPage(rows, saved = false, previousBids, savedFields = {}, prev
   const publication = {
     from: '2026-12-11T00:00:00Z', page, previous, ordered: true, guard_version: guardVersion,
   };
-  if (guardVersion === 4) publication.strict_pages = strictPages;
   if (previousBids) publication.last_bid_set_digest = bidSetDigest(previousBids);
   if (saved) publication.pending = {
     rows, index: 0, observed_at: observedAt, done: true, next_page: null,
@@ -31,6 +30,7 @@ async function runPage(rows, saved = false, previousBids, savedFields = {}, prev
   const job = {id: 'job', lease_token: 'lease', attempts: 1, payload: {kind: 'publication'},
     cursor: {publication}, stats: {publication_pages: completedPages,
       records_scanned: completedPages * 10 + (saved ? rows.length : 0)}};
+  if (guardVersion === 4) job.stats.publication_validated_pages = strictPages;
   const before = structuredClone(job);
   const calls = [];
   const db = {async rpc(name, args) {
@@ -59,6 +59,7 @@ test('a legacy continuation keeps its completed pages without promoting the whol
   assert.equal(outcome.status, 'publication_completed');
   assert.deepEqual(fetchedPages, [2]);
   assert.equal(finish.p_stats.publication_pages, 2);
+  assert.equal(finish.p_stats.publication_validated_pages, 0);
   assert.equal(finish.p_stats.publication_coverage_status, 'PROVISIONAL_LEGACY_CHECKPOINT');
   assert.equal(finish.p_stats.publication_order_verified, false);
 });
@@ -74,6 +75,7 @@ test('a saved legacy first page cannot acquire the newer guard on resume', async
 test('a page advanced by an older worker after rollback leaves the resumed receipt provisional', async () => {
   const {finish, fetchedPages} = await runPage([repeatedBid], false, undefined, {}, now, {strictPages:0});
   assert.deepEqual(fetchedPages, [2]);
+  assert.equal(finish.p_stats.publication_validated_pages, 0);
   assert.equal(finish.p_stats.publication_coverage_status, 'PROVISIONAL_LEGACY_CHECKPOINT');
 });
 
@@ -82,6 +84,8 @@ test('a legacy job with no page evidence can adopt the new guard on page one', a
     {guardVersion:3, page:1, completedPages:0});
   assert.deepEqual(fetchedPages, [1]);
   assert.equal(checkpoint.p_cursor.publication.guard_version, 4);
+  assert.equal(checkpoint.p_stats.publication_validated_pages, 0);
+  assert.equal(finish.p_stats.publication_validated_pages, 1);
   assert.equal(finish.p_stats.publication_coverage_status, 'COMPLETE_ORDERED_WINDOW');
 });
 
@@ -109,6 +113,8 @@ test('a page sharing only some normal bids with the preceding page can still adv
   assert.equal(finish.p_stats.publication_pages, 2);
   const checkpoints = calls.filter(([name]) => name === 'checkpoint_sync_job');
   assert.equal(checkpoints.at(-1)[1].p_cursor.publication.last_bid_set_digest, bidSetDigest([anotherBid, newBid]));
+  assert.equal(checkpoints.at(-1)[1].p_stats.publication_validated_pages, 2);
+  assert.equal(finish.p_stats.publication_validated_pages, 2);
 });
 
 for (const [label, rows] of [

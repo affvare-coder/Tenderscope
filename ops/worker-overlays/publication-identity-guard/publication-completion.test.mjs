@@ -14,8 +14,9 @@ async function complete({saved = false, deferred = false, kind = 'publication', 
   legacyReceipt = false} = {}) {
   const job = {id: 'job', lease_token: 'lease', attempts: 0, payload: {kind},
     cursor: {publication: {page: saved ? null : 2, from: '2026-12-12T00:00:00Z',
-      ordered: true, guard_version: legacyReceipt ? 3 : 4, strict_pages: legacyReceipt ? undefined : 1, complete: saved}},
+      ordered: true, guard_version: legacyReceipt ? 3 : 4, complete: saved}},
     stats: {publication_pages: 1, records_scanned: 10}};
+  if (!legacyReceipt) job.stats.publication_validated_pages = 1;
   if (undatedReceipt || legacyReceipt) {
     job.cursor.publication.previous = undatedReceipt ? null : now;
     job.stats.publication_coverage_status = 'COMPLETE_ORDERED_WINDOW';

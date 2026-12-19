@@ -64,6 +64,30 @@ ${reportAt('(SELECT at FROM fixture_clock)')}
   FROM fixture_jobs WHERE id = 1
 ), legacy_receipt_report AS (
 ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'legacy_receipt_jobs')}
+), validated_page_cases(id, validation_stats, archived, expected) AS (
+  VALUES
+    (1, '{"publication_validated_pages":2}'::jsonb, false, true),
+    (2, '{"publication_validated_pages":1}', false, false),
+    (3, '{"publication_validated_pages":2}', true, true),
+    (4, '{"publication_validated_pages":1}', true, false),
+    (5, '{"publication_validated_pages":"2"}', true, false),
+    (6, '{"publication_validated_pages":null}', false, false),
+    (7, '{}', true, true),
+    (8, '{}', false, false),
+    (9, '{"publication_validated_pages":0}', true, false)
+), validated_page_jobs AS (
+  SELECT j.id, j.dedupe_key, 'succeeded'::text AS state, j.attempts, j.failure_streak,
+    j.created_at, j.available_at, j.updated_at, j.lease_until,
+    CASE WHEN c.archived THEN '{"kind":"publication","__archived":"synthetic"}'::jsonb
+      ELSE j.payload END AS payload,
+    CASE WHEN c.archived THEN '{}'::jsonb
+      ELSE '{"publication":{"page":3,"complete":true,"guard_version":4}}'::jsonb END AS cursor,
+    j.stats || jsonb_build_object('publication_order_verified', true,
+      'publication_coverage_status', 'COMPLETE_ORDERED_WINDOW', 'coverage_errors', 0,
+      'publication_completed_at', clock.at) || c.validation_stats AS stats
+  FROM fixture_jobs j JOIN validated_page_cases c ON c.id = j.id CROSS JOIN fixture_clock clock
+), validated_page_report AS (
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'validated_page_jobs')}
 ), receipt_time_cases(job_id, completed_at, expected_verified) AS (
   VALUES
     (1, '2026-12-03T19:29:59Z', false),
@@ -246,6 +270,14 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_r
   SELECT a.queue_state = 'succeeded' AND a.evidence_scope = 'PROVISIONAL_LEGACY_CHECKPOINT'
     AND NOT a.verified_ordered_window AND a.verified_receipt_completed_at IS NULL
   FROM fixture_day LEFT JOIN legacy_receipt_report a ON a.publication_day = day - 1
+  UNION ALL
+  SELECT a.queue_state = 'succeeded'
+    AND a.verified_ordered_window IS NOT DISTINCT FROM c.expected
+    AND (a.verified_receipt_completed_at IS NOT NULL) = c.expected
+    AND a.evidence_scope = CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
+      ELSE 'PROVISIONAL_LEGACY_CHECKPOINT' END
+  FROM validated_page_cases c CROSS JOIN fixture_day
+  LEFT JOIN validated_page_report a ON a.publication_day = day - c.id
   UNION ALL
   SELECT count(*) = 1 AND bool_and(evidence_scope = 'DAILY_JOB_RECORD_MISSING'
     AND retry_status = 'NO_JOB_RECORD' AND NOT verified_ordered_window
