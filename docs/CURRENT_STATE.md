@@ -1,4 +1,13 @@
-# Current state — 19 December 2026, 07:58 IST
+# Current state — 19 December 2026, 13:07 IST
+
+## Private storage health apply and rollback rehearsed
+
+- Draft [PR #58](https://github.com/affvare-coder/Tenderscope/pull/58) now includes a disposable PostgreSQL 17.5 lifecycle test. The exact live health writer matched the pinned fingerprint before applying the candidate against synthetic dependencies. Owner insert and update, worker health output, private table grants, a deliberately failed sample, drift rejection and rollback all passed. Rollback restored the writer fingerprint and grants. All 169 repository tests and the build passed.
+- Project A still has one active owner health tick and no private snapshot table. Production review still requires confirming the live fingerprint and cron configuration at release and observing the first scheduled sample. This telemetry does not reclaim database space.
+- At 13:07 IST, Project A was at 483,273,875 database bytes, leaving 1,726,125 bytes before the ingestion guard. The 19 December GeM scan was eligible on page 1 after 12 network failures and zero completed pages. The 18 December scan had 23 failures and zero pages. The 17 and 16 December scans each retained one completed page. Zero of 15 checked windows had verified ordered coverage, and missed bids remain unknown. [GeM recovery draft](https://github.com/affvare-coder/Tenderscope/pull/56)
+- GEM/2026/B/8353993 still has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 lacks a verified count. Both packs remain provisional. [BOQ draft](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 19 December 2026, 07:58 IST
 
 ## Private capacity sampling uses the existing health job owner
 
