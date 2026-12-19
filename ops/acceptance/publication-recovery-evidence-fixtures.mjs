@@ -41,7 +41,7 @@ process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
     NULL::timestamptz AS lease_until,
     jsonb_build_object('kind','publication','window_start', start_at) AS payload,
     CASE WHEN id IN (13, 14) THEN '{}'::jsonb
-      WHEN id = 1 THEN '{"publication":{"page":null,"complete":true}}'::jsonb
+      WHEN state = 'succeeded' THEN '{"publication":{"page":null,"complete":true}}'::jsonb
       ELSE jsonb_build_object('publication',jsonb_build_object('page',CASE WHEN pages=0 THEN 1 ELSE 3 END))
     END AS cursor,
     jsonb_strip_nulls(
@@ -88,6 +88,28 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'legacy_
   FROM fixture_jobs j JOIN validated_page_cases c ON c.id = j.id CROSS JOIN fixture_clock clock
 ), validated_page_report AS (
 ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'validated_page_jobs')}
+), terminal_cases(id, saved_cursor, archive_marker, expected) AS (
+  VALUES
+    (1, '{"publication":{"page":null,"complete":true}}'::jsonb, '{}'::jsonb, true),
+    (2, '{"publication":{"page":3,"complete":true}}', '{}', true),
+    (3, '{"publication":{"page":3,"complete":false}}', '{}', false),
+    (4, '{"publication":{"page":3,"complete":true,"pending":{"index":4}}}', '{}', false),
+    (5, '{}', '{}', false),
+    (6, '{}', '{"__archived":"synthetic"}', true),
+    (7, '{"publication":{"page":3}}', '{"__archived":"synthetic"}', false),
+    (8, '{}', '{"__archived":null}', false),
+    (9, '{"publication":{"complete":true}}', '{}', false),
+    (10, '{}', '{"__archived":"  "}', false)
+), terminal_jobs AS (
+  SELECT j.id, j.dedupe_key, 'succeeded'::text AS state, j.attempts, j.failure_streak,
+    j.created_at, j.available_at, j.updated_at, j.lease_until,
+    j.payload || c.archive_marker AS payload, c.saved_cursor AS cursor,
+    j.stats || '{"publication_pages":2,"records_scanned":20,"publication_order_verified":true,
+      "publication_coverage_status":"COMPLETE_ORDERED_WINDOW","coverage_errors":0}'::jsonb
+      || jsonb_build_object('publication_completed_at', clock.at) AS stats
+  FROM fixture_jobs j JOIN terminal_cases c ON c.id = j.id CROSS JOIN fixture_clock clock
+), terminal_report AS (
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'terminal_jobs')}
 ), receipt_time_cases(job_id, completed_at, expected_verified) AS (
   VALUES
     (1, '2026-12-03T19:29:59Z', false),
@@ -118,7 +140,9 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'receipt
       || CASE WHEN c.keep_request THEN jsonb_build_object('window_start', j.created_at +
            CASE WHEN c.id = 8 THEN c.start_offset ELSE interval '-26 hours' END)
          ELSE '{}'::jsonb END) AS payload,
-    j.cursor, j.stats || jsonb_build_object('publication_order_verified', true,
+    CASE WHEN c.archived THEN '{}'::jsonb
+      ELSE '{"publication":{"page":null,"complete":true}}'::jsonb END AS cursor,
+    j.stats || jsonb_build_object('publication_order_verified', true,
       'publication_coverage_status', 'COMPLETE_ORDERED_WINDOW', 'coverage_errors', 0,
       'publication_completed_at', clock.at,
       'publication_window_start', coalesce(to_jsonb(c.bad_start), to_jsonb(j.created_at + c.start_offset))) AS stats
@@ -130,8 +154,8 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'window_
     (1, '{"publication_pages":"2"}'::jsonb, '{}'::jsonb, NULL::int, 20, NULL::int, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
     (2, '{"records_scanned":2147483648}', '{}', 2, NULL, NULL, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
     (3, '{}', '{"publication":{"page":-1}}', 2, 20, NULL, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
-    (4, '{"publication_pages":0,"records_scanned":0}', '{}', 0, 0, NULL, 'PROVISIONAL_NO_COMPLETED_PAGE'),
-    (5, '{"records_scanned":0}', '{}', 2, 0, NULL, 'PROVISIONAL_PARTIAL_PROGRESS'),
+    (4, '{"publication_pages":0,"records_scanned":0}', '{"publication":{"page":null,"complete":true}}', 0, 0, NULL, 'PROVISIONAL_NO_COMPLETED_PAGE'),
+    (5, '{"records_scanned":0}', '{"publication":{"page":null,"complete":true}}', 2, 0, NULL, 'PROVISIONAL_PARTIAL_PROGRESS'),
     (6, '{"coverage_errors":0}', '{"publication":{"page":null}}', 2, 20, NULL, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
     (7, '{"publication_order_verified":true}', '{"publication":{"page":null,"complete":"true"}}', 2, 20, NULL, 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'),
     (8, '{"publication_coverage_status":"COMPLETE_ORDERED_WINDOW"}', '{"publication":{"page":null,"complete":true}}', 2, 20, NULL, 'PROVISIONAL_PARTIAL_PROGRESS')
@@ -248,7 +272,8 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_r
       WHEN c.id = 13 THEN 'AWAITING_FIRST_ATTEMPT'
       WHEN c.id IN (10, 14) THEN 'SOURCE_GAP_NO_COMPLETED_PAGE'
       ELSE 'PROVISIONAL_NO_COMPLETED_PAGE' END) AND
-    a.next_page IS NOT DISTINCT FROM (CASE WHEN c.id IN (1, 13, 14) THEN NULL WHEN c.pages=0 THEN 1 ELSE 3 END) AND
+    a.next_page IS NOT DISTINCT FROM (CASE WHEN c.state = 'succeeded' OR c.id IN (13, 14)
+      THEN NULL WHEN c.pages = 0 THEN 1 ELSE 3 END) AND
     a.source_gap_reason IS NOT DISTINCT FROM (CASE WHEN c.id IN (10, 14) THEN 'OFFICIAL_SOURCE_NETWORK_ERROR' END) AND
     a.last_listing_contact_at IS NOT DISTINCT FROM (CASE
       WHEN c.id = 9 THEN timestamptz '2026-12-05 11:59:00+00'
@@ -278,6 +303,14 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_r
       ELSE 'PROVISIONAL_LEGACY_CHECKPOINT' END
   FROM validated_page_cases c CROSS JOIN fixture_day
   LEFT JOIN validated_page_report a ON a.publication_day = day - c.id
+  UNION ALL
+  SELECT a.queue_state = 'succeeded'
+    AND a.verified_ordered_window IS NOT DISTINCT FROM c.expected
+    AND (a.verified_receipt_completed_at IS NOT NULL) = c.expected
+    AND a.evidence_scope = CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
+      ELSE 'PROVISIONAL_INCOMPLETE_CHECKPOINT' END
+  FROM terminal_cases c CROSS JOIN fixture_day
+  LEFT JOIN terminal_report a ON a.publication_day = day - c.id
   UNION ALL
   SELECT count(*) = 1 AND bool_and(evidence_scope = 'DAILY_JOB_RECORD_MISSING'
     AND retry_status = 'NO_JOB_RECORD' AND NOT verified_ordered_window

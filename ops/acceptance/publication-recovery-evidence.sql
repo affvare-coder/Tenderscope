@@ -52,6 +52,14 @@ WITH report_options AS (
       AND (raw.scanned IS NULL OR parsed.records_scanned IS NOT NULL) AS counters_valid,
     ((j.stats -> 'publication_order_verified') IS NOT DISTINCT FROM 'true'::jsonb) AS order_preserved,
     j.stats ->> 'publication_coverage_status' AS coverage_status,
+    (
+      ((j.cursor #> '{publication,complete}') = 'true'::jsonb
+        AND j.cursor #> '{publication,pending}' IS NULL
+        AND (parsed.next_page IS NOT NULL OR raw.page = 'null'::jsonb))
+      -- Cold archiving replaces a succeeded job's cursor with an empty object.
+      OR (j.cursor = '{}'::jsonb AND jsonb_typeof(j.payload -> '__archived') = 'string'
+        AND nullif(btrim(j.payload ->> '__archived'), '') IS NOT NULL)
+    ) IS TRUE AS terminal_checkpoint,
     -- Archived jobs lose the cursor but retain stats. Older workers can
     -- increase publication_pages without increasing publication_validated_pages.
     CASE WHEN (j.stats ? 'publication_validated_pages')
@@ -106,6 +114,7 @@ WITH report_options AS (
     j.state = 'succeeded'
     AND j.publication_job_kind = 'publication'
     AND j.coverage_status = 'COMPLETE_ORDERED_WINDOW'
+    AND j.terminal_checkpoint
     AND j.validation_history_matches
     AND j.order_preserved
     AND j.window_start_verified
@@ -143,6 +152,8 @@ SELECT
     WHEN j.verified_ordered_window THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
     WHEN j.id IS NULL THEN 'DAILY_JOB_RECORD_MISSING'
     WHEN NOT j.counters_valid THEN 'PROVISIONAL_INVALID_PROGRESS_COUNTERS'
+    WHEN j.state = 'succeeded' AND j.coverage_status = 'COMPLETE_ORDERED_WINDOW'
+      AND NOT j.terminal_checkpoint THEN 'PROVISIONAL_INCOMPLETE_CHECKPOINT'
     WHEN j.coverage_status = 'PROVISIONAL_LEGACY_CHECKPOINT'
       OR (j.state = 'succeeded' AND j.coverage_status = 'COMPLETE_ORDERED_WINDOW'
         AND NOT j.validation_history_matches) THEN 'PROVISIONAL_LEGACY_CHECKPOINT'

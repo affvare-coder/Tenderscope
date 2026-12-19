@@ -1,4 +1,13 @@
-# Current state — 19 December 2026, 23:05 IST
+# Current state — 20 December 2026, 04:04 IST
+
+## GeM coverage requires a completed checkpoint
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) requires an ordered receipt to have a completed cursor with no pending page, or the existing archive marker with a compacted cursor. Receipts with an open or missing checkpoint report `PROVISIONAL_INCOMPLETE_CHECKPOINT`. A completed scan may retain a next-page number when it reached the date cutoff. The 120-day live readback preserved all 14 verified historical receipts.
+- At 04:04 IST, the 20 December job had six attempts and no completed pages. It was in network-error backoff until 04:32 IST. The 19 December job retained two completed pages after 19 attempts. The 18 and 17 December jobs each retained one completed page and had been eligible for retry for more than four hours. Zero of 15 recent windows were verified. The missed-bid count remains unknown.
+- All 95 read-only SQL fixture checks, 170 repository tests, and the build passed. The report change is ready for draft review. At 04:04 IST, Project A held 483,814,547 database bytes, leaving 1,185,453 bytes before the ingestion guard.
+- GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 19 December 2026, 23:05 IST
 
 ## GeM validation evidence survives job archiving
 
