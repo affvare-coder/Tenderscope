@@ -15,10 +15,10 @@ const VIEW = {
   ready: ['Verified BOQs', 'Every item and mandatory specification has been checked against the recorded buyer documents. Check bidder eligibility before quoting.'],
   allopen: ['All open bids', 'Open healthcare bids across all locations, including bids awaiting document verification.'],
   active: ['All opportunities', 'Healthcare bids from official GeM sources. Delhi-only bids are in Delhi healthcare. Choose a bid to explore its documents and recorded changes.'],
-  published24: ['Published in the last 24 hours', 'Open healthcare bids recorded from GeM, ordered by publication time. This list may be incomplete while GeM checks are pending.'],
+  published24: ['Published in the last 24 hours', 'Open healthcare bids across all locations, including Delhi, ordered by GeM publication time. This list may be incomplete while GeM checks are pending.'],
   published92: ['Published in the last 92 hours', 'Open healthcare bids across all locations, ordered by publication time.'],
   closing72: ['Closing in the next 72 hours', 'Open healthcare bids across all locations with an exact verified closing time.'],
-  new: ['Published in the last 24 hours', 'Healthcare bids recorded from GeM by official publication time. This list may be incomplete while GeM checks are pending. Deadline extensions are in Extended opportunities.'],
+  new: ['Published in the last 24 hours', 'Healthcare bids by GeM publication time, excluding Delhi-only bids and extended bids. This list may be incomplete while GeM checks are pending.'],
   recent96: ['Published in the last 96 hours', 'Open healthcare bids published in the past four days. Deadline extensions are in Extended opportunities.'],
   updated: ['Updated opportunities', 'Open bids with a recorded change after their first publication.'],
   extended: ['Extended opportunities', 'Open bids with a verified deadline extension.'],
@@ -614,6 +614,7 @@ function emptyTenderMessage(view, filtered){
 function render() {
   $('viewHeading').textContent = VIEW[S.view][0];
   $('viewDescription').textContent = VIEW[S.view][1];
+  $('allLocationFreshBids').hidden = S.view !== 'new';
   if (S.view==='landing' && S.loaded && (!S.counts.ready || $('searchInput').value.trim())) {
     $('viewHeading').textContent='All open bids';
     $('viewDescription').textContent=$('searchInput').value.trim()?'Searching open healthcare bids across all locations.':'No BOQs have completed full source verification yet. Showing all open healthcare bids.';

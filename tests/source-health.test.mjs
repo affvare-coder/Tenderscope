@@ -26,3 +26,25 @@ test('fresh feed never presents recorded bids as a complete GeM count',()=>{
  }
  assert.doesNotMatch(ctx.empty('dental',false),/does not mean GeM has no new bids/);
 });
+
+
+test('New Bids explains the Delhi-only exclusion and offers the all-location 24h view',()=>{
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.match(ctx.views.new[1],/excluding Delhi-only bids and extended bids/);
+ assert.match(ctx.views.published24[1],/all locations, including Delhi/);
+ assert.match(html,/<button id="allLocationFreshBids"[^>]*data-home-view="published24"[^>]* hidden>See published bids across all locations<\/button>/);
+ const start=source.indexOf('function render()');
+ const end=source.indexOf('async function docs(',start);
+ const elements=new Map();
+ const get=id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);};
+ const panel={VIEW:ctx.views,$:get,S:{loaded:false,view:'new'}};
+ vm.runInNewContext(source.slice(start,end)+'\nthis.renderView=render;',panel);
+ panel.renderView();
+ assert.equal(get('allLocationFreshBids').hidden,false);
+ panel.S.view='published24';
+ panel.renderView();
+ assert.equal(get('allLocationFreshBids').hidden,true);
+ panel.S.view='dental';
+ panel.renderView();
+ assert.equal(get('allLocationFreshBids').hidden,true);
+});
