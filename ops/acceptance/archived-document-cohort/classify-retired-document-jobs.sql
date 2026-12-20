@@ -6,6 +6,10 @@ WITH archive_receipts AS (
  WHERE a.scope='jobs' AND a.verified_at IS NOT NULL
  AND a.sha256 ~ '^[0-9a-f]{64}$' AND a.object_key='jobs/'||a.sha256||'.json.gz'
  AND a.compressed_bytes>0 AND o.metadata->'size'=to_jsonb(a.compressed_bytes)
+), active_document_bids AS MATERIALIZED (
+ SELECT DISTINCT j.payload#>>'{row,bid_number}' AS bid
+ FROM public.sync_jobs j
+ WHERE j.state IN ('queued','running') AND j.payload->>'kind'='document'
 ), d AS MATERIALIZED (
  SELECT j.id,j.payload#>>'{row,bid_number}' AS bid,j.updated_at,pg_column_size(j)::bigint AS bytes,
  EXISTS(SELECT 1 FROM archive_receipts a
@@ -18,15 +22,18 @@ WITH archive_receipts AS (
  SELECT d.*, rb.deadline retired_deadline, rb.retired_at, c.observed_at, c.classification->>'status' candidate_state,
  CASE WHEN pg_input_is_valid(c.row_data->>'closes_at','timestamp with time zone') THEN (c.row_data->>'closes_at')::timestamptz END candidate_deadline,
  NULLIF(c.row_data->>'document_verified_at','') IS NOT NULL AS candidate_document_checked,
- c.row_data ? '__archived' AS candidate_archived
+ c.row_data ? '__archived' AS candidate_archived,
+ active.bid IS NOT NULL AS active_document_job
  FROM d JOIN tenderscope_private.retired_bids rb ON rb.bid_number=d.bid
  LEFT JOIN public.sync_candidates c ON c.bid_number=d.bid
+ LEFT JOIN active_document_bids active ON active.bid=d.bid
  WHERE NOT EXISTS(SELECT 1 FROM public.tenders t WHERE t.bid_number=d.bid)
  AND NOT EXISTS(SELECT 1 FROM public.member_saved_bids s WHERE s.bid_number=d.bid OR s.tender_id=rb.tender_id)
  AND rb.deadline<now()-interval '3 days'
 ), f AS (
  SELECT *, CASE
  WHEN NOT archive_receipt_matches THEN 'archive_receipt_missing_or_inconsistent'
+ WHEN active_document_job THEN 'retired_bid_has_active_document_job'
  WHEN observed_at IS NULL THEN 'no_candidate'
  WHEN candidate_deadline IS NULL THEN 'unknown_candidate_deadline'
  WHEN candidate_deadline>retired_deadline THEN 'later_candidate_deadline_requires_official_confirmation'

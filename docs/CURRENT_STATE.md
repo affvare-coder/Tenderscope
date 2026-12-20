@@ -1,4 +1,13 @@
-# Current state — 20 December 2026, 19:04 IST
+# Current state — 20 December 2026, 23:58 IST
+
+## Archive audit holds retired bids with active document jobs
+
+- Draft [PR #59](https://github.com/affvare-coder/Tenderscope/pull/59) separates archived jobs from the review cohort when the same bid has a queued or running document job in any run. Neither a finished document job nor a queued job of another kind triggers the hold. The live audit found zero new holds and retained all 4,692 review jobs. One bid still has a later deadline that requires official source confirmation. The 4,020,200 bytes of stored rows remain distinct from reclaimable database allocation.
+- The new regression failed against the prior audit. Four archive assertions and nine retirement assertions passed in disposable PostgreSQL, along with 169 repository tests and the build.
+- At 23:58 IST, Project A had 505,517 bytes of headroom before the ingestion guard. The 20 December GeM job had completed one page after 19 attempts and was eligible to retry page 2. The 19 December job retained two completed pages after 24 attempts. Network errors remain a source gap. Zero of 15 recent windows were verified, and the missed-bid count remains unknown. [GeM draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 20 December 2026, 19:04 IST
 
 ## Archive audit checks receipt and stored object metadata
 

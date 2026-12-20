@@ -6,16 +6,20 @@ const report = readFileSync(new URL('./classify-retired-document-jobs.sql', impo
   .trim().replace(/;$/, '')
   .replace(/(?:public|tenderscope_private|storage)\./g, 'fixture_');
 
-process.stdout.write(`WITH cases(id, receipt, verified, job_member, object_exists, object_size, valid_key) AS (
+process.stdout.write(`WITH cases(id, receipt, verified, job_member, object_exists, object_size, valid_key, sibling_state, sibling_kind) AS (
  VALUES
- ('valid', true, true, true, true, '100'::jsonb, true),
- ('size mismatch', true, true, true, true, '101', true),
- ('invalid size', true, true, true, true, '"100"', true),
- ('missing object', true, true, true, false, NULL, true),
- ('missing receipt', false, true, true, true, '100', true),
- ('unverified', true, false, true, true, '100', true),
- ('not in receipt', true, true, false, true, '100', true),
- ('key mismatch', true, true, true, true, '100', false)
+ ('valid', true, true, true, true, '100'::jsonb, true, NULL::text, NULL::text),
+ ('size mismatch', true, true, true, true, '101', true, NULL, NULL),
+ ('invalid size', true, true, true, true, '"100"', true, NULL, NULL),
+ ('missing object', true, true, true, false, NULL, true, NULL, NULL),
+ ('missing receipt', false, true, true, true, '100', true, NULL, NULL),
+ ('unverified', true, false, true, true, '100', true, NULL, NULL),
+ ('not in receipt', true, true, false, true, '100', true, NULL, NULL),
+ ('key mismatch', true, true, true, true, '100', false, NULL, NULL),
+ ('another document queued', true, true, true, true, '100', true, 'queued', 'document'),
+ ('another document running', true, true, true, true, '100', true, 'running', 'document'),
+ ('another document finished', true, true, true, true, '100', true, 'succeeded', 'document'),
+ ('unrelated job queued', true, true, true, true, '100', true, 'queued', 'expiry_check')
 ), archive_cases AS (
  SELECT *, lpad(row_number() OVER (ORDER BY id)::text, 64, 'a') AS sha256 FROM cases
 ), keyed_cases AS (
@@ -26,6 +30,10 @@ process.stdout.write(`WITH cases(id, receipt, verified, job_member, object_exist
    now()-interval '30 days' AS updated_at,
    jsonb_build_object('kind','document','__archived',object_key,'row',jsonb_build_object('bid_number',id)) AS payload
  FROM keyed_cases
+ UNION ALL
+ SELECT 'sibling ' || id, 2, sibling_state, NULL, now(),
+   jsonb_build_object('kind',sibling_kind,'row',jsonb_build_object('bid_number',id))
+ FROM keyed_cases WHERE sibling_state IS NOT NULL
 ), fixture_sync_runs(id, status) AS (VALUES (1,'running')),
 fixture_sync_job_dependencies AS (SELECT id AS job_id FROM cases WHERE false),
 fixture_sync_job_failures AS (SELECT id AS job_id FROM cases WHERE false),
@@ -53,11 +61,13 @@ ${report}
 ), public_bucket AS (
 ${report.replace('JOIN fixture_buckets', 'JOIN fixture_public_buckets')}
 ), checks AS (
- SELECT (SELECT jobs FROM private_bucket WHERE class='excluded_at_or_before_retirement') = 1 AS passed
+ SELECT (SELECT jobs FROM private_bucket WHERE class='excluded_at_or_before_retirement') = 3 AS passed
  UNION ALL
  SELECT (SELECT jobs FROM private_bucket WHERE class='archive_receipt_missing_or_inconsistent') = 7
  UNION ALL
- SELECT (SELECT jobs FROM public_bucket WHERE class='archive_receipt_missing_or_inconsistent') = 8
+ SELECT (SELECT jobs FROM private_bucket WHERE class='retired_bid_has_active_document_job') = 2
+ UNION ALL
+ SELECT (SELECT jobs FROM public_bucket WHERE class='archive_receipt_missing_or_inconsistent') = 12
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / (bool_and(passed IS TRUE)::int) AS all_passed FROM checks;

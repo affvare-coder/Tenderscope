@@ -8,4 +8,6 @@ These are SELECT-only queries, not a cleanup migration. They distinguish complet
 
 `archive_receipt_missing_or_inconsistent` holds jobs out of the review cohort when the verified receipt omits the job, its key differs from the recorded hash, the private object is missing, or its stored size differs from the receipt. The audit compares metadata. A release rehearsal still needs object readback and restore verification. The synthetic `archive-receipt.fixture.mjs` exercises the same audit with inconsistent receipts and object metadata.
 
+`retired_bid_has_active_document_job` holds archived jobs when the same bid has document work queued or running in any run. This check also covers bids that have yet to reappear in the live tender table. The audit reads a snapshot. Any future cleanup would need to recheck for active work inside the approved release transaction.
+
 Before any deletion: verify dedupe and source fingerprints, current deadline, no saved or dependent bid, retained audit/coverage totals, transaction and restore on disposable data, plus actual physical space returned. No archived content or reusable GeM source state is output by this batch.

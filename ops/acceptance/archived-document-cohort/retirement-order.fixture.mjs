@@ -22,11 +22,11 @@ process.stdout.write(`WITH cases(name, observed_at, candidate_deadline, updated_
  ('unknown deadline takes precedence',9,null,11,'eligible','unknown_candidate_deadline')
 ), e AS (
  SELECT name, observed_at, candidate_deadline, updated_at, candidate_state, expected,
-        10 AS retired_at, 8 AS retired_deadline, true AS archive_receipt_matches
+        10 AS retired_at, 8 AS retired_deadline, true AS archive_receipt_matches, false AS active_document_job
  FROM cases
  UNION ALL
  SELECT 'inconsistent archive receipt', 9, 8, 9, 'excluded', 'archive_receipt_missing_or_inconsistent',
-        10, 8, false
+        10, 8, false, false
 ), ${classification}
 )
 SELECT name, expected, class, class = expected AS passed FROM f ORDER BY name;
