@@ -1,4 +1,13 @@
-# Current state — 20 December 2026, 09:07 IST
+# Current state — 20 December 2026, 14:01 IST
+
+## GeM worker stops after a checkpoint loses its acknowledgement
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) stops writes under the publication lease when a checkpoint is rejected or its acknowledgement is lost. The database may already have committed the checkpoint. The existing queue can reclaim the lease and resume from the stored cursor. The worker returns a redacted commit failure.
+- Two regression checks reproduced repeated writes in the prior candidate, at the first page checkpoint and the final completion checkpoint. All 88 focused worker tests, 170 repository tests, and the build passed. The live worker remains at v42. The test overlay applied and reversed cleanly against all 34 pinned files.
+- At 14:01 IST, the 20 December job had zero completed pages after 13 attempts and was eligible to retry page 1. The 19 December job had two completed pages after 22 attempts and was in backoff. The 18 and 17 December jobs each retained one page and had been eligible for more than four hours. Recorded failures remained GeM network errors. Zero of 15 recent windows were verified, and the missed-bid count remains unknown.
+- Project A was 784,045 bytes below the ingestion guard at 14:01 IST. The worker change awaits interactive release approval. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 20 December 2026, 09:07 IST
 
 ## GeM recovery evidence shows the existing pump's capacity guard
 

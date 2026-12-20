@@ -167,7 +167,7 @@ index 8f8eca7..61bfba2 100644
   const valid=dates.every((date,i)=>Number.isFinite(date)
    &&(i===0?(previous===null||date<=previous):date<=dates[i-1]));
 diff --git a/worker/sync.mjs b/worker/sync.mjs
-index 131bae5..79b1e01 100644
+index 131bae5..8829068 100644
 --- a/worker/sync.mjs
 +++ b/worker/sync.mjs
 @@ -5,7 +5,7 @@ import {parseBoqCsv,PRODUCT_PARSER_VERSION,PDF_PRODUCT_PARSER_VERSION} from './p
@@ -185,7 +185,7 @@ index 131bae5..79b1e01 100644
  const safeError=error=>[error.code,error.status&&`HTTP ${error.status}`,error.message||'sync_failed'].filter(Boolean).join(': ').slice(0,500);
 +const STRICT_PUBLICATION_GUARD_VERSION=4;
  const publicationSourceStages=new Set(['session_headers','session_body','session_parse','listing_headers','listing_body','listing_parse']);
-+class SyncLeaseLost extends Error {}
++class PublicationCheckpointUnconfirmed extends Error {}
  const kindForDatabase=kind=>kind.startsWith('boq')?'boq':kind;
  const listingSignature=row=>JSON.stringify([row.gem_id,row.title,row.item,row.item_category||'',row.boq_title,row.quantity]);
  const isRecent=(value,now,maxAge=DOCUMENT_RECHECK_MS)=>!!value&&Date.parse(value)<=now+300000&&now-Date.parse(value)<maxAge;
@@ -206,16 +206,20 @@ index 131bae5..79b1e01 100644
   if(job.payload.kind!=='document'&&!cursor.closed_window){
    cursor.closed_window=closedDiscoveryWindow(clock(),rules.search.recently_closed_recheck_days||14);
    const isClosed=lane=>lane?.kind==='keyword'&&lane.status==='bidrastatus';
-@@ -60,7 +72,7 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -59,8 +71,10 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+   cursor.session=gem.exportState();
    stats.coverage_errors=Object.values(cursor.failed_lanes||{}).filter(f=>!f.continuation).length+Object.keys(cursor.failed_bids||{}).length+Object.keys(cursor.head_refresh?.failed||{}).length;
    if(cursor.lanes){stats.total_lanes=cursor.lanes.length;stats.completed_lanes=Math.max(0,cursor.lane-Object.keys(cursor.failed_lanes||{}).filter(k=>k!=='@boq-index').length);}
-   const ok=await db.rpc('checkpoint_sync_job',{p_job_id:job.id,p_lease_token:job.lease_token,p_cursor:cursor,p_stats:stats});
+-  const ok=await db.rpc('checkpoint_sync_job',{p_job_id:job.id,p_lease_token:job.lease_token,p_cursor:cursor,p_stats:stats});
 -  if(!ok)throw new Error('lease_lost');
-+  if(!ok)throw new SyncLeaseLost('lease_lost');
++  const write=()=>db.rpc('checkpoint_sync_job',{p_job_id:job.id,p_lease_token:job.lease_token,p_cursor:cursor,p_stats:stats});
++  if(publicationStage){
++   if(!await acknowledgePublicationWrite(write))throw new PublicationCheckpointUnconfirmed();
++  }else if(!await write())throw new Error('lease_lost');
   };
   const finish=(status,error=null)=>db.rpc('finish_sync_job',{p_job_id:job.id,p_lease_token:job.lease_token,p_status:status,p_stats:stats,p_error:error});
   const stage=(row,v,lane)=>db.rpc('stage_sync_candidates',{p_rows:[{bid_number:row.bid_number,row_data:row,classification:v,source_lane:lane,rules_version:rules.version,observed_at:row.observed_at||observed()}]});
-@@ -186,25 +198,75 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -186,25 +200,75 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
      cursor.publication={from:cursor.publication.from,page:1,previous:null,ordered:true,guard_version:2};
      await checkpoint();
     }
@@ -296,7 +300,7 @@ index 131bae5..79b1e01 100644
      }
      const pending=sweep.pending,context=await pageContext(pending.rows.slice(pending.index));
      while(pending.index<pending.rows.length&&hasTime()){
-@@ -225,27 +287,25 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -225,27 +289,25 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
      await checkpoint();
      if(pending.index<pending.rows.length)break;
      sweep.previous=pending.boundary.previous;sweep.ordered=pending.boundary.ordered;
@@ -331,11 +335,11 @@ index 131bae5..79b1e01 100644
    }
    if(job.payload.kind==='expiry_check'){
     const checks=await checkExpiry({db,gem,hasTime,limit:5,ingest:(row,old)=>processListing({...row,q2_status:row.q2_status==='UNKNOWN'?old.q2_hrk_status:row.q2_status},'expiry-extension-check',row.observed_at,old)});
-@@ -478,16 +538,32 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+@@ -478,16 +540,32 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
    }
    await checkpoint();await finish('retry');return {status:'checkpointed',lane:cursor.lane,page:cursor.page,coverage_errors:stats.coverage_errors};
   }catch(error){
-+  if(publicationStage&&error instanceof SyncLeaseLost)return publicationCommitFailure();
++  if(error instanceof PublicationCheckpointUnconfirmed)return publicationCommitFailure();
    const safe=publicationStage&&!(error instanceof GemError)?'PUBLICATION_WORKER_ERROR':safeError(error);
    const diagnostic=publicationStage?{
     stage:publicationSourceStages.has(error?.sourceStage)?error.sourceStage:publicationStage,

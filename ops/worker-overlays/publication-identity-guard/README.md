@@ -24,7 +24,7 @@ If the recovery or finish RPC throws, the database may already have committed th
 
 When a publication or recovery slice reaches its time budget, the worker reports a checkpoint only after the database acknowledges the retry. A rejected retry returns a redacted worker failure. An ordinary budget pause does not refresh health.
 
-When the database rejects a publication checkpoint, the worker stops writing under that lease. A rejection while persisting a source failure, including a rejected retry finish, is reported as a worker commit failure. Acknowledged retries retain the original GeM diagnostic and backoff.
+When the database rejects a publication checkpoint or the acknowledgement is lost, the worker stops writing under that lease. This includes saving a fetched page, advancing its rows and saving the final cursor. A failure while persisting a source failure, including a rejected retry finish, is reported as a worker commit failure. Acknowledged retries retain the original GeM diagnostic and backoff.
 
 If the checkpoint in the publication failure handler throws, the worker reports a worker commit failure and leaves the job to the existing lease recovery. The finish RPC writes counters separately from the cursor, so it runs only after that checkpoint is acknowledged.
 

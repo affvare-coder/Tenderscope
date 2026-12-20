@@ -201,12 +201,11 @@ test('a failed final checkpoint cannot publish newer counters over the saved cur
     checkpointFails: ({p_cursor}) => p_cursor.publication.complete,
   });
   const checkpoints = calls.filter(([name]) => name === 'checkpoint_sync_job').map(([, args]) => args);
-  assert.equal(checkpoints.length, 4);
+  assert.equal(checkpoints.length, 3);
   assert.equal(checkpoints[1].p_stats.publication_pages, 1);
   assert.equal(checkpoints[1].p_cursor.publication.page, 2);
   assert.equal(checkpoints[2].p_stats.publication_pages, 2);
   assert.equal(checkpoints[2].p_cursor.publication.complete, true);
-  assert.equal(checkpoints[3].p_cursor.publication.complete, true);
   assert.equal(outcome.status, 'source_or_worker_failure');
   assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
   assert.equal(outcome.diagnostic.stage, 'page_commit');
@@ -221,18 +220,11 @@ test('a source failure with an unacknowledged checkpoint reports a worker commit
   assert.deepEqual(calls.map(([name]) => name), ['claim_sync_job', 'listing_fetch', 'checkpoint_sync_job']);
 });
 
-test('an acknowledged fallback checkpoint allows the publication retry to finish', async () => {
-  let failed = false;
-  const {outcome, calls} = await complete({checkpointFails: ({p_cursor}) => {
-    if (failed || !p_cursor.publication.complete) return false;
-    failed = true;
-    return true;
-  }});
+test('a lost acknowledgement on the first page checkpoint stops writes under that lease', async () => {
+  let checkpointCount = 0;
+  const {outcome, calls} = await complete({checkpointFails: () => ++checkpointCount === 1});
   assert.equal(outcome.status, 'source_or_worker_failure');
-  const [[checkpointName, checkpoint], [finishName, finish], [refreshName]] = calls.slice(-3);
-  assert.deepEqual([checkpointName, finishName, refreshName],
-    ['checkpoint_sync_job', 'finish_sync_job', 'refresh_sync_health']);
-  assert.equal(checkpoint.p_cursor.publication.complete, true);
-  assert.equal(finish.p_status, 'retry');
-  assert.deepEqual(finish.p_stats, checkpoint.p_stats);
+  assert.equal(outcome.error, 'PUBLICATION_WORKER_ERROR');
+  assert.equal(outcome.diagnostic.stage, 'page_commit');
+  assert.deepEqual(calls.map(([name]) => name), ['claim_sync_job', 'listing_fetch', 'checkpoint_sync_job']);
 });
