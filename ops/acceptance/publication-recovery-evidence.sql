@@ -3,11 +3,15 @@
 -- ordered-window coverage. It never returns payloads, sessions or full cursors.
 -- An absent due-day record is a gap in retained queue evidence.
 -- Listing contact records a fetch. The worker may still be processing that page.
+-- Capacity describes the existing pump's size check at report time.
 WITH report_options AS (
   -- Set true to also see older daily jobs still in the recovery queue.
   SELECT false AS include_older_recovery
 ), report_clock AS (
   SELECT statement_timestamp() AT TIME ZONE 'Asia/Kolkata' AS checked_ist
+), pump_capacity AS MATERIALIZED (
+  -- Same threshold as tenderscope_private.pump_bounded_sync().
+  SELECT pg_database_size(current_database()) AS database_bytes, 485000000::bigint AS guard_at_bytes
 ), daily_windows AS (
   SELECT checked_ist::date - days_ago AS publication_day,
     days_ago > 0 OR checked_ist::time >= time '01:00' AS enqueue_due
@@ -193,8 +197,10 @@ SELECT
   j.updated_at,
   j.last_listing_contact_at,
   j.publication_job_kind,
-  CASE WHEN j.state = 'running' THEN j.lease_until END AS worker_lease_until
-FROM daily_windows d
+  CASE WHEN j.state = 'running' THEN j.lease_until END AS worker_lease_until,
+  capacity.database_bytes >= capacity.guard_at_bytes AS native_pump_guard_reached,
+  greatest(0, capacity.guard_at_bytes - capacity.database_bytes) AS native_pump_headroom_bytes
+FROM daily_windows d CROSS JOIN pump_capacity capacity
 LEFT JOIN classified_jobs j ON j.publication_day = d.publication_day
 LEFT JOIN overdue_continuations overdue ON overdue.id = j.id
 LEFT JOIN LATERAL (

@@ -6,6 +6,8 @@ const report = sql.trim().replace(/;$/, '')
   .replaceAll('public.sync_jobs', 'fixture_jobs')
   .replace('public.sync_job_failures', 'fixture_failures');
 const reportAt = expression => report.replaceAll('statement_timestamp()', expression);
+const capacityReportAt = bytes => reportAt('(SELECT at FROM fixture_clock)')
+  .replace('pg_database_size(current_database())', `${bytes}::bigint`);
 process.stdout.write(`WITH cases(id, name, state, pages, patch, expected) AS (
   VALUES
     (1, 'complete', 'succeeded', 2, '{}'::jsonb, true),
@@ -265,6 +267,12 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_r
 ), extended_recovery_report AS (
 ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_recovery_jobs')
   .replace('false AS include_older_recovery', 'true AS include_older_recovery')}
+), capacity_reports AS (
+  SELECT 1 AS scenario, r.* FROM (${capacityReportAt(484999999)}) r
+  UNION ALL
+  SELECT 2 AS scenario, r.* FROM (${capacityReportAt(485000000)}) r
+  UNION ALL
+  SELECT 3 AS scenario, r.* FROM (${capacityReportAt(485000001)}) r
 ), checks AS (
   SELECT (a.verified_ordered_window IS NOT DISTINCT FROM c.expected AND
     a.evidence_scope IS NOT DISTINCT FROM (CASE WHEN c.expected THEN 'VERIFIED_COMPLETE_ORDERED_WINDOW'
@@ -397,6 +405,17 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_r
   FROM fixture_day CROSS JOIN extended_recovery_report a WHERE a.publication_day < day - 14
   UNION ALL
   SELECT count(*) = 15 FROM fixture_day CROSS JOIN extended_recovery_report a WHERE a.publication_day >= day - 14
+  UNION ALL
+  SELECT count(*) = 15
+    AND bool_and(a.native_pump_guard_reached IS NOT DISTINCT FROM (a.scenario > 1))
+    AND bool_and(a.native_pump_headroom_bytes IS NOT DISTINCT FROM
+      (CASE WHEN a.scenario = 1 THEN 1::bigint ELSE 0::bigint END))
+    AND count(*) FILTER (WHERE a.publication_day = day - 9
+      AND a.retry_status = 'ELIGIBLE_WAIT_OVER_4H' AND a.evidence_scope = 'PROVISIONAL_PARTIAL_PROGRESS') = 1
+    AND count(*) FILTER (WHERE a.publication_day = day - 10
+      AND a.retry_status = 'BACKOFF_ACTIVE' AND a.source_gap_reason = 'OFFICIAL_SOURCE_NETWORK_ERROR') = 1
+    AND count(*) FILTER (WHERE a.verified_ordered_window) = 1
+  FROM capacity_reports a CROSS JOIN fixture_day GROUP BY a.scenario
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / (bool_and(passed)::int) AS all_passed FROM checks;

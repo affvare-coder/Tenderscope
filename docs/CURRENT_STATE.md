@@ -1,4 +1,13 @@
-# Current state — 20 December 2026, 04:04 IST
+# Current state — 20 December 2026, 09:07 IST
+
+## GeM recovery evidence shows the existing pump's capacity guard
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds the queue pump's capacity result and remaining bytes to the read-only GeM recovery report. Retry status still describes when a job is due. The capacity fields show whether the pump's size check would block a wake at the time of the report. Source gaps and coverage retain their existing checks.
+- At 09:07 IST, Project A held 483,962,003 database bytes, leaving 1,037,997 bytes before the live 485,000,000-byte guard. The capacity warning was active and the hard guard had not been reached. The 20 December job had zero completed pages after 10 attempts and was in network-error backoff until 09:40 IST. The 19 December job still had two completed pages after 20 attempts. The 18 and 17 December jobs each had one completed page and had been eligible to retry for more than four hours. Zero of 15 recent windows were verified. The missed-bid count remains unknown.
+- All 98 read-only SQL fixture checks, 170 repository tests, and the build passed. The capacity cases check below, at and above the guard and preserve retry and coverage evidence at each boundary. The report adds no scheduler or database migration.
+- GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 20 December 2026, 04:04 IST
 
 ## GeM coverage requires a completed checkpoint
 
