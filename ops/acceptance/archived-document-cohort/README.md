@@ -10,4 +10,12 @@ These are SELECT-only queries, not a cleanup migration. They distinguish complet
 
 `retired_bid_has_active_document_job` holds archived jobs when the same bid has document work queued or running in any run. This check also covers bids that have yet to reappear in the live tender table. The audit reads a snapshot. Any future cleanup would need to recheck for active work inside the approved release transaction.
 
+For an approved restore rehearsal, save one receipt as a local JSON object with `scope`, `object_key`, `sha256`, `compressed_bytes` and `ids`. Use the matching gzip copy with the offline verifier.
+
+```sh
+node ops/acceptance/archived-document-cohort/verify-job-archive.mjs RECEIPT.json ARCHIVE.json.gz
+```
+
+The verifier checks the compressed length, the hash of the decompressed bytes and exact membership in both the archive envelope and job rows. It returns only counts and byte lengths. Success establishes byte and membership integrity for that copy. Restoration into a disposable database and measurement of reclaimed allocation remain separate steps.
+
 Before any deletion: verify dedupe and source fingerprints, current deadline, no saved or dependent bid, retained audit/coverage totals, transaction and restore on disposable data, plus actual physical space returned. No archived content or reusable GeM source state is output by this batch.

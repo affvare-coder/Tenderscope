@@ -1,4 +1,13 @@
-# Current state — 20 December 2026, 23:58 IST
+# Current state — 21 December 2026, 04:59 IST
+
+## Archived job copies can be verified offline before a restore rehearsal
+
+- Draft [PR #59](https://github.com/affvare-coder/Tenderscope/pull/59) adds an offline verifier for a job archive and its receipt. It checks compressed length, decompressed bytes against the receipt hash, and exact job membership. The verifier returns only counts and lengths. All six verifier tests used synthetic data. A production-object readback, database restore rehearsal, and measurement of reclaimed allocation remain pending.
+- The live database showed 5,550 verified job archive receipts. The largest compressed object in those receipts was 429,340 bytes and the largest receipt had 500 members. The new tool was not run on production archive objects. All 175 repository tests, including the verifier, and the build passed.
+- At 04:59 IST, Project A had 358,061 bytes of headroom before the ingestion guard. The 21 December GeM job had completed one page after three attempts and was eligible to retry page 2. The 20 December and 19 December jobs retained one and two completed pages respectively. GeM network errors remain a source gap. Zero of 15 recent windows were verified and the missed-bid count remains unknown. [GeM draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified count. Both packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 20 December 2026, 23:58 IST
 
 ## Archive audit holds retired bids with active document jobs
 
