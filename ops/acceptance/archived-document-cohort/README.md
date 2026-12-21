@@ -18,4 +18,12 @@ node ops/acceptance/archived-document-cohort/verify-job-archive.mjs RECEIPT.json
 
 The verifier checks the compressed length, the hash of the decompressed bytes and exact membership in both the archive envelope and job rows. It returns only counts and byte lengths. Success establishes byte and membership integrity for that copy. Restoration into a disposable database and measurement of reclaimed allocation remain separate steps.
 
+The main-heap layout check uses the same audit to compute an upper bound on trailing blocks beyond the last retained visible row. It reports the current bound and the difference attributable to the review cohort.
+
+```sh
+node ops/acceptance/archived-document-cohort/job-heap-tail-evidence.mjs | psql -X -v ON_ERROR_STOP=1
+```
+
+The query reads a snapshot and outputs only aggregates. It excludes indexes and TOAST, and cannot show blockers from older row versions, concurrent writes, or locks. Use a disposable rehearsal to measure actual space returned.
+
 Before any deletion: verify dedupe and source fingerprints, current deadline, no saved or dependent bid, retained audit/coverage totals, transaction and restore on disposable data, plus actual physical space returned. No archived content or reusable GeM source state is output by this batch.

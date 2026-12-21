@@ -1,4 +1,13 @@
-# Current state — 21 December 2026, 04:59 IST
+# Current state — 21 December 2026, 20:02 IST
+
+## Archived job cohort offers no trailing main heap space
+
+- Draft [PR #59](https://github.com/affvare-coder/Tenderscope/pull/59) reuses the archive audit to estimate the maximum space at the tail of the main `sync_jobs` heap that the review cohort could free. At 20:02 IST, the 4,692-job cohort had a zero-byte tail bound. A retained visible row was on the last block of the 52,076,544-byte main heap. This result covers only trailing main heap blocks and does not measure index, TOAST, or rewrite savings.
+- At 20:01 IST, Project A was 198,995 bytes above the existing ingestion guard. The last counted native wake remained 12:08 IST. The publication queue still had 59 jobs due and none running. Restoring headroom requires an interactive approved capacity action. [Pump evidence draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- The 21 December GeM scan retained two completed pages after eight attempts. The 20 and 19 December scans retained one and two pages. The last failures were GeM network errors. Zero of 15 recent windows were verified. The missed-bid count is unknown. Both tracked BOQ packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+- The heap layout query ran read-only in Project A. All six disposable PostgreSQL checks, 175 repository tests, and the build passed. Actual reclaimable allocation and the archive restore rehearsal remain unverified.
+
+## Prior checkpoint — 21 December 2026, 04:59 IST
 
 ## Archived job copies can be verified offline before a restore rehearsal
 
