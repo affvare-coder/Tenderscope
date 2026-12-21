@@ -1,5 +1,6 @@
 -- Read-only snapshot for an approved capacity recovery session. Run before and
 -- after the session. A newer counted wake documents a wake request only.
+-- The wake budget is a separate check. An available slot does not confirm a wake.
 -- Use publication-recovery-evidence.sql for page progress and source coverage.
 WITH capacity AS MATERIALIZED (
   SELECT statement_timestamp() AS checked_at,
@@ -28,8 +29,23 @@ SELECT c.checked_at, c.database_bytes, c.guard_at_bytes,
   a.last_observed_at AS open_guard_last_observed_at,
   -- The pump advances this timestamp when wake_sync returns a request ID.
   CASE WHEN w.updated_at <= c.checked_at THEN w.updated_at END AS last_counted_native_wake_at,
+  to_char(c.checked_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS budget_day_ist,
+  b.counted_calls AS counted_native_wakes_today,
+  b.allowed_calls AS native_wake_allowance_to_now,
+  CASE WHEN b.counted_calls IS NULL OR b.counted_calls < 0 THEN 'WAKE_BUDGET_STATE_INVALID'
+    WHEN b.counted_calls >= b.allowed_calls THEN 'WAKE_BUDGET_EXHAUSTED'
+    ELSE 'WAKE_BUDGET_AVAILABLE' END AS native_wake_budget_status,
   q.retry_due AS publication_retries_due,
   q.in_backoff AS publication_retries_in_backoff,
   q.running AS publication_jobs_running
 FROM capacity c CROSS JOIN guard_alert a CROSS JOIN publication_queue q
-LEFT JOIN public.sync_state w ON w.key = 'daily_worker_budget';
+LEFT JOIN public.sync_state w ON w.key = 'daily_worker_budget'
+CROSS JOIN LATERAL (
+  SELECT
+    CASE
+      WHEN w.state ->> 'date' IS DISTINCT FROM to_char(c.checked_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD')
+        OR w.state ->> 'calls' IS NULL THEN 0
+      WHEN pg_input_is_valid(w.state ->> 'calls', 'integer') THEN (w.state ->> 'calls')::integer
+    END AS counted_calls,
+    least(360, tenderscope_private.sync_budget_allowance(c.checked_at)) AS allowed_calls
+) b;

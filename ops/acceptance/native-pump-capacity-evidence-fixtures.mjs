@@ -5,18 +5,28 @@ const report = readFileSync(new URL('./native-pump-capacity-evidence.sql', impor
   .trim().replace(/;$/, '')
   .replace('statement_timestamp()', 'fixture.at')
   .replace('pg_database_size(current_database())', 'fixture.size')
+  .replace('tenderscope_private.sync_budget_allowance(c.checked_at)', 'fixture.allowance')
   .replaceAll('public.system_alerts', '(SELECT * FROM fixture_alerts WHERE scenario = fixture.id)')
   .replaceAll('public.sync_jobs', 'fixture_jobs')
   .replaceAll('public.sync_state', '(SELECT * FROM fixture_state WHERE scenario = fixture.id)');
 
-process.stdout.write(`WITH fixtures(id, size, expected, expected_bytes, expect_alert, wake_age) AS (
+process.stdout.write(`WITH fixtures(id, size, expected, expected_bytes, expect_alert, wake_age,
+  allowance, budget_date, budget_calls, expected_calls, expected_budget_status) AS (
   VALUES
-    (1, 484999999::bigint, 'BELOW_GUARD', 1::bigint, false, interval '1 minute'),
-    (2, 485000000, 'CAPACITY_GUARD_BLOCKS_PUMP', 0, false, interval '2 minutes'),
-    (3, 485100000, 'CAPACITY_GUARD_BLOCKS_PUMP', -100000, true, interval '20 minutes'),
-    (4, 484999999, 'BELOW_GUARD_ALERT_STILL_OPEN', 1, true, interval '10 minutes'),
-    (5, 484000000, 'BELOW_GUARD', 1000000, false, NULL),
-    (6, 484000000, 'BELOW_GUARD', 1000000, false, interval '-1 minute')
+    (1, 484999999::bigint, 'BELOW_GUARD', 1::bigint, false, interval '1 minute',
+      225, '2026-12-21', '225', 225, 'WAKE_BUDGET_EXHAUSTED'),
+    (2, 485000000, 'CAPACITY_GUARD_BLOCKS_PUMP', 0, false, interval '2 minutes',
+      225, '2026-12-21', '224', 224, 'WAKE_BUDGET_AVAILABLE'),
+    (3, 485100000, 'CAPACITY_GUARD_BLOCKS_PUMP', -100000, true, interval '20 minutes',
+      225, '2026-12-20', '360', 0, 'WAKE_BUDGET_AVAILABLE'),
+    (4, 484999999, 'BELOW_GUARD_ALERT_STILL_OPEN', 1, true, interval '10 minutes',
+      225, '2026-12-21', '2147483648', NULL, 'WAKE_BUDGET_STATE_INVALID'),
+    (5, 484000000, 'BELOW_GUARD', 1000000, false, NULL,
+      225, NULL, NULL, 0, 'WAKE_BUDGET_AVAILABLE'),
+    (6, 484000000, 'BELOW_GUARD', 1000000, false, interval '-1 minute',
+      361, '2026-12-21', '360', 360, 'WAKE_BUDGET_EXHAUSTED'),
+    (7, 484000000, 'BELOW_GUARD', 1000000, false, interval '1 minute',
+      225, '2026-12-21', '-1', -1, 'WAKE_BUDGET_STATE_INVALID')
 ), fixture_clock AS (
   SELECT timestamptz '2026-12-21T09:30:00Z' AS at
 ), fixture_alerts AS (
@@ -27,7 +37,8 @@ process.stdout.write(`WITH fixtures(id, size, expected, expected_bytes, expect_a
   UNION ALL
   SELECT 6, 'DATABASE_BUDGET_GUARD','different_mode', at,at,NULL FROM fixture_clock
 ), fixture_state AS (
-  SELECT id AS scenario, 'daily_worker_budget' AS key, at - wake_age AS updated_at
+  SELECT id AS scenario, 'daily_worker_budget' AS key, at - wake_age AS updated_at,
+    jsonb_build_object('date',budget_date,'calls',budget_calls) AS state
   FROM fixtures CROSS JOIN fixture_clock WHERE wake_age IS NOT NULL
 ), fixture_jobs AS (
   SELECT j.state, at + j.available_offset AS available_at, jsonb_build_object('kind',j.kind) AS payload
@@ -46,6 +57,10 @@ process.stdout.write(`WITH fixtures(id, size, expected, expected_bytes, expect_a
       (CASE WHEN fixture.expect_alert THEN fixture.at - interval '2 minutes' END)
     AND r.last_counted_native_wake_at IS NOT DISTINCT FROM
       (CASE WHEN fixture.wake_age >= interval '0' THEN fixture.at - fixture.wake_age END)
+    AND r.budget_day_ist = '2026-12-21'
+    AND r.counted_native_wakes_today IS NOT DISTINCT FROM fixture.expected_calls
+    AND r.native_wake_allowance_to_now = least(360, fixture.allowance)
+    AND r.native_wake_budget_status = fixture.expected_budget_status
     AND r.publication_retries_due = 2 AND r.publication_retries_in_backoff = 1 AND r.publication_jobs_running = 1 AS passed
   FROM (SELECT * FROM fixtures CROSS JOIN fixture_clock) fixture
   LEFT JOIN LATERAL (

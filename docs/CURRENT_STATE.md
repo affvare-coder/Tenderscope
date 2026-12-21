@@ -1,4 +1,12 @@
-# Current state — 21 December 2026, 15:01 IST
+# Current state — 22 December 2026, 01:00 IST
+
+## Capacity recovery check shows the native wake budget
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds the IST budget day, today's counted wakes, the released allowance and budget status to the read-only capacity report. It uses the existing allowance function and separates exhausted allowance from a storage guard. The queue pump and its schedule are unchanged.
+- At 01:00 IST, Project A was 26,963 bytes above the hard guard. All 16 available native wakes for the day were unused. The last counted wake remained 12:08 IST on 21 December. The queue had 60 publication and recovery jobs due and none running. The 22 December daily job was queued and awaiting its first attempt. The 21 December job retained two completed pages after eight attempts. The preceding network failures are a separate source gap. Zero of 15 recent windows were verified and the missed-bid count remains unknown.
+- All seven PostgreSQL fixture checks, 170 repository tests, and the build passed. The storage action still needs an interactive approved release. Both tracked BOQ packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 21 December 2026, 15:01 IST
 
 ## Project A crossed the ingestion guard
 
