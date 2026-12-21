@@ -1,4 +1,13 @@
-# Current state — 20 December 2026, 14:01 IST
+# Current state — 21 December 2026, 15:01 IST
+
+## Project A crossed the ingestion guard
+
+- At 15:01 IST, Project A was at 485,108,883 bytes, 108,883 bytes over the ingestion guard. The first open guard observation was at 12:12 IST. The last counted native pump wake was at 12:08 IST. The live queue had 59 publication and recovery jobs due and zero running.
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds a read-only capacity recovery check at `ops/acceptance/native-pump-capacity-evidence.sql`. Run it before and after the approved capacity action. Recovery evidence includes a size below the guard, resolution of the alert, and a newer counted wake. Check subsequent page progress and source coverage with the publication report. A wake request provides no coverage receipt.
+- The live 21 December scan had completed two pages after eight attempts, with page 3 next. The 20 and 19 December jobs retained one and two completed pages respectively. The latest recorded failures were GeM network errors from the source path. Zero of 15 recent windows were verified and the missed-bid count remains unknown. Both tracked BOQ packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+- All six PostgreSQL fixture checks, 170 repository tests, and the build passed. The storage action is pending interactive founder approval. Archive restore and reclaimable allocation remain unverified. [Archive draft PR #59](https://github.com/affvare-coder/Tenderscope/pull/59)
+
+## Prior checkpoint — 20 December 2026, 14:01 IST
 
 ## GeM worker stops after a checkpoint loses its acknowledgement
 

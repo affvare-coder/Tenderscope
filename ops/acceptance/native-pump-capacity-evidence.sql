@@ -1,0 +1,35 @@
+-- Read-only snapshot for an approved capacity recovery session. Run before and
+-- after the session. A newer counted wake documents a wake request only.
+-- Use publication-recovery-evidence.sql for page progress and source coverage.
+WITH capacity AS MATERIALIZED (
+  SELECT statement_timestamp() AS checked_at,
+    pg_database_size(current_database()) AS database_bytes,
+    485000000::bigint AS guard_at_bytes
+), guard_alert AS (
+  SELECT min(first_detected_at) AS first_observed_at,
+    max(last_detected_at) AS last_observed_at,
+    count(*) > 0 AS alert_open
+  FROM public.system_alerts
+  WHERE code = 'DATABASE_BUDGET_GUARD' AND mode = 'daily' AND resolved_at IS NULL
+), publication_queue AS (
+  SELECT count(*) FILTER (WHERE j.state = 'queued' AND j.available_at <= c.checked_at) AS retry_due,
+    count(*) FILTER (WHERE j.state = 'queued' AND j.available_at > c.checked_at) AS in_backoff,
+    count(*) FILTER (WHERE j.state = 'running') AS running
+  FROM public.sync_jobs j CROSS JOIN capacity c
+  WHERE j.state IN ('queued', 'running')
+    AND j.payload ->> 'kind' IN ('publication', 'publication_recovery')
+)
+SELECT c.checked_at, c.database_bytes, c.guard_at_bytes,
+  c.guard_at_bytes - c.database_bytes AS bytes_before_guard,
+  CASE WHEN c.database_bytes >= c.guard_at_bytes THEN 'CAPACITY_GUARD_BLOCKS_PUMP'
+    WHEN a.alert_open THEN 'BELOW_GUARD_ALERT_STILL_OPEN'
+    ELSE 'BELOW_GUARD' END AS pump_capacity_status,
+  a.first_observed_at AS open_guard_first_observed_at,
+  a.last_observed_at AS open_guard_last_observed_at,
+  -- The pump advances this timestamp when wake_sync returns a request ID.
+  CASE WHEN w.updated_at <= c.checked_at THEN w.updated_at END AS last_counted_native_wake_at,
+  q.retry_due AS publication_retries_due,
+  q.in_backoff AS publication_retries_in_backoff,
+  q.running AS publication_jobs_running
+FROM capacity c CROSS JOIN guard_alert a CROSS JOIN publication_queue q
+LEFT JOIN public.sync_state w ON w.key = 'daily_worker_budget';

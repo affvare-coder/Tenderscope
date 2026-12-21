@@ -1,0 +1,57 @@
+// Usage: node native-pump-capacity-evidence-fixtures.mjs | psql -X -v ON_ERROR_STOP=1
+import {readFileSync} from 'node:fs';
+
+const report = readFileSync(new URL('./native-pump-capacity-evidence.sql', import.meta.url), 'utf8')
+  .trim().replace(/;$/, '')
+  .replace('statement_timestamp()', 'fixture.at')
+  .replace('pg_database_size(current_database())', 'fixture.size')
+  .replaceAll('public.system_alerts', '(SELECT * FROM fixture_alerts WHERE scenario = fixture.id)')
+  .replaceAll('public.sync_jobs', 'fixture_jobs')
+  .replaceAll('public.sync_state', '(SELECT * FROM fixture_state WHERE scenario = fixture.id)');
+
+process.stdout.write(`WITH fixtures(id, size, expected, expected_bytes, expect_alert, wake_age) AS (
+  VALUES
+    (1, 484999999::bigint, 'BELOW_GUARD', 1::bigint, false, interval '1 minute'),
+    (2, 485000000, 'CAPACITY_GUARD_BLOCKS_PUMP', 0, false, interval '2 minutes'),
+    (3, 485100000, 'CAPACITY_GUARD_BLOCKS_PUMP', -100000, true, interval '20 minutes'),
+    (4, 484999999, 'BELOW_GUARD_ALERT_STILL_OPEN', 1, true, interval '10 minutes'),
+    (5, 484000000, 'BELOW_GUARD', 1000000, false, NULL),
+    (6, 484000000, 'BELOW_GUARD', 1000000, false, interval '-1 minute')
+), fixture_clock AS (
+  SELECT timestamptz '2026-12-21T09:30:00Z' AS at
+), fixture_alerts AS (
+  SELECT id AS scenario, 'DATABASE_BUDGET_GUARD' AS code, 'daily' AS mode,
+    at - interval '15 minutes' AS first_detected_at, at - interval '2 minutes' AS last_detected_at,
+    CASE WHEN id NOT IN (3, 4) THEN at - interval '1 minute' END AS resolved_at
+  FROM fixtures CROSS JOIN fixture_clock WHERE id IN (1, 3, 4)
+  UNION ALL
+  SELECT 6, 'DATABASE_BUDGET_GUARD','different_mode', at,at,NULL FROM fixture_clock
+), fixture_state AS (
+  SELECT id AS scenario, 'daily_worker_budget' AS key, at - wake_age AS updated_at
+  FROM fixtures CROSS JOIN fixture_clock WHERE wake_age IS NOT NULL
+), fixture_jobs AS (
+  SELECT j.state, at + j.available_offset AS available_at, jsonb_build_object('kind',j.kind) AS payload
+  FROM fixture_clock CROSS JOIN (VALUES
+    ('queued','publication',interval '0'),('queued','publication_recovery',interval '-4 hours'),
+    ('queued','publication',interval '1 minute'),('running','publication',interval '-1 minute'),
+    ('queued','document',interval '0'),('succeeded','publication',interval '0')
+  ) j(state,kind,available_offset)
+), checks AS (
+  SELECT
+    r.pump_capacity_status IS NOT DISTINCT FROM fixture.expected
+    AND r.bytes_before_guard IS NOT DISTINCT FROM fixture.expected_bytes
+    AND r.open_guard_first_observed_at IS NOT DISTINCT FROM
+      (CASE WHEN fixture.expect_alert THEN fixture.at - interval '15 minutes' END)
+    AND r.open_guard_last_observed_at IS NOT DISTINCT FROM
+      (CASE WHEN fixture.expect_alert THEN fixture.at - interval '2 minutes' END)
+    AND r.last_counted_native_wake_at IS NOT DISTINCT FROM
+      (CASE WHEN fixture.wake_age >= interval '0' THEN fixture.at - fixture.wake_age END)
+    AND r.publication_retries_due = 2 AND r.publication_retries_in_backoff = 1 AND r.publication_jobs_running = 1 AS passed
+  FROM (SELECT * FROM fixtures CROSS JOIN fixture_clock) fixture
+  LEFT JOIN LATERAL (
+${report}
+  ) r ON true
+)
+SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
+  1 / (bool_and(passed IS TRUE)::int) AS all_passed FROM checks;
+`);
