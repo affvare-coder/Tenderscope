@@ -1,4 +1,13 @@
-# Current state — 22 December 2026, 01:00 IST
+# Current state — 22 December 2026, 06:02 IST
+
+## Capacity recovery check identifies the worker response to a pump wake
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) matches the last counted wake to its retained HTTP response. It distinguishes HTTP success, errors, timeout and missing evidence without reading response bodies. Once headroom is restored, use a newer counted wake and its response to confirm transport to the worker endpoint. Use the publication report to verify page progress and coverage.
+- At 06:02 IST, Project A was 92,499 bytes above the ingestion guard, with 91 released wake slots unused. The last counted wake remained at 12:08 IST on 21 December. Its response was unavailable in retained records. The queue had 60 publication and recovery jobs due and none running.
+- The 22 December job was still awaiting its first attempt. The 21 December job retained two completed pages. GeM network failures from earlier attempts remain a source gap. Zero of 15 recent windows were verified. Both tracked BOQ packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+- Seven PostgreSQL fixture checks, 170 repository tests, and the build passed. The capacity action awaits an interactive approved release.
+
+## Prior checkpoint — 22 December 2026, 01:00 IST
 
 ## Capacity recovery check shows the native wake budget
 
