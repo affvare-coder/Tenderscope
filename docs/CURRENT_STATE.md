@@ -1,4 +1,13 @@
-# Current state — 18 December 2026, 02:03 IST
+# Current state — 22 December 2026, 11:02 IST
+
+## BOQ readiness reports file availability separately from certification
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) reports the number of listed BOQ attachments and the number available with a stored hash. It distinguishes an unconfirmed file from an absent attachment. Expected counts, row certification, and ATC and specification checks retain their existing requirements.
+- At 11:02 IST, all three pack source views reported one listed and available BOQ attachment for GEM/2026/B/8353993, with 11 extracted rows and zero certified rows. Its specification still requires image review. GEM/2026/B/8346659 had one listed BOQ attachment, zero available with a hash, and no verified count. Its ATC and specification are listed but unconfirmed. Both packs remain provisional.
+- At 11:01 IST, Project A was 198,995 bytes above the ingestion guard, with 60 publication and recovery jobs due and none running. The 22 December GeM job was awaiting its first attempt. The 21 December job retained two pages after eight attempts, with earlier network errors. Zero of 15 recent windows were verified. [GeM draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- All 58 read-only PostgreSQL checks, 171 repository tests, and the build passed. The BOQ evidence query also ran read-only on Project A.
+
+## Prior checkpoint — 18 December 2026, 02:03 IST
 
 ## BOQ readiness checks that cached attachment text exists on each page
 

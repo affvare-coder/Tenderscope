@@ -44,6 +44,7 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
     evidence.expected_source_matches,
     evidence.item_source_match_rows,
     evidence.matched_certified_rows,
+    evidence.boq_attachment_availability,
     evidence.attachment_availability
   FROM sources s
   JOIN target t ON t.id = s.id
@@ -148,6 +149,10 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
           FROM current_items i WHERE i.key = cert ->> 'key'
         )
     ) END AS matched_certified_rows,
+    CASE WHEN jsonb_typeof(s.data -> 'documents') = 'array' THEN jsonb_build_object(
+      'listed', (SELECT count(*) FROM pack_documents d WHERE d.kind = 'boq'),
+      'available_with_hash', (SELECT count(*) FROM available_documents d WHERE d.kind = 'boq')
+    ) END AS boq_attachment_availability,
     CASE WHEN jsonb_typeof(s.data -> 'documents') = 'array' THEN (
       SELECT jsonb_object_agg(role.kind, jsonb_build_object(
         'listed', (SELECT count(*) FROM pack_documents d WHERE d.kind = role.kind),
@@ -174,6 +179,7 @@ SELECT
   expected_source_matches,
   item_source_match_rows,
   matched_certified_rows,
+  boq_attachment_availability,
   attachment_availability,
   CASE
     WHEN item_rows IS NULL OR certified_rows IS NULL OR document_count IS NULL

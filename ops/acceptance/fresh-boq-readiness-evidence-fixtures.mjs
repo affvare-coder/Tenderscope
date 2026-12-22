@@ -185,6 +185,13 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     'documents', (data -> 'documents') || jsonb_build_array(jsonb_build_object(
       'kind', 'atc', 'availability', 'available', 'official_url', url, 'content_hash', repeat('f', 64))))
   FROM baseline CROSS JOIN review_documents
+  UNION ALL
+  SELECT 1, 'BOQ attached without confirmed bytes', data || jsonb_build_object(
+    'expected', expected,
+    'documents', jsonb_build_array(jsonb_build_object(
+      'kind', 'boq', 'availability', 'unverified',
+      'official_url', 'https://bidplus.gem.gov.in/fixture-boq.csv', 'content_hash', repeat('a', 64))))
+  FROM baseline
 ), target AS (
   SELECT 1 AS id, 'GEM/2026/B/1'::text AS bid_number,
     'https://bidplus.gem.gov.in/fixture-spec.pdf'::text AS source_url
@@ -209,6 +216,10 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
      AND CASE cases.name
        WHEN 'unavailable response' THEN actual.item_source_match_rows IS NULL
          AND actual.attachment_availability IS NULL
+         AND actual.boq_attachment_availability IS NULL
+       WHEN 'valid empty rows' THEN actual.boq_attachment_availability = '{"listed":1,"available_with_hash":1}'::jsonb
+       WHEN 'ATC with matching count source hash' THEN
+         actual.boq_attachment_availability = '{"listed":0,"available_with_hash":0}'::jsonb
        WHEN 'items missing source' THEN actual.item_source_match_rows = 0
        WHEN 'items with stale hash and matching certified count' THEN actual.item_source_match_rows = 1
        WHEN 'reported certification missing evidence' THEN actual.item_source_match_rows = 2
@@ -240,6 +251,11 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     AND a.attachment_availability #> '{atc,with_complete_cached_text_review}' IS NOT DISTINCT FROM to_jsonb(c.expected_complete)
     AND a.readiness_scope IS NOT DISTINCT FROM 'PROVISIONAL_NO_CERTIFIED_ROWS'
   FROM review_cases c LEFT JOIN actual a ON a.source_kind = c.name
+  UNION ALL
+  SELECT count(*) = 1 AND bool_and(
+    boq_attachment_availability = '{"listed":1,"available_with_hash":0}'::jsonb
+    AND readiness_scope = 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED'
+  ) FROM actual WHERE source_kind = 'BOQ attached without confirmed bytes'
 )
 SELECT count(*) AS cases_checked, count(*) FILTER (WHERE passed) AS passed,
   1 / bool_and(passed)::integer AS all_passed
