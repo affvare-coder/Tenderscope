@@ -1,4 +1,13 @@
-# Current state — 22 December 2026, 16:06 IST
+# Current state — 22 December 2026, 20:58 IST
+
+## BOQ CSV copies can be checked offline
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) adds a local check for an official GeM BOQ CSV copy. It hashes the original bytes and uses the existing independent schedule counter. With a known digest, a mismatch suppresses the count. A matching digest leaves source review and certification pending.
+- Run `node ops/acceptance/inspect-boq-csv-copy.mjs GEM_CSV_URL LOCAL_CSV [EXPECTED_SHA256]` when an authorized copy is available. The command returns its digest, byte length and tentative schedule count without connecting to production. Four tests cover synthetic copies. All 175 repository tests and the build passed.
+- At 20:58 IST, GEM/2026/B/8346659 still had a listed BOQ, ATC and specification with no confirmed bytes or BOQ count. GEM/2026/B/8353993 retained 11 extracted rows and zero certified rows, with specification image review pending. Both packs remain provisional.
+- At 20:57 IST, Project A was 420,179 bytes over the ingestion guard. The existing pump had 60 publication and recovery jobs due and none running. The 22 December job still awaited its first attempt. Earlier GeM network failures remain a separate source gap. Zero of 15 recent windows were verified. [GeM draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+
+## Prior checkpoint — 22 December 2026, 16:06 IST
 
 ## BOQ readiness requires official GeM attachment URLs
 
