@@ -1,4 +1,13 @@
-# Current state — 22 December 2026, 11:02 IST
+# Current state — 22 December 2026, 16:06 IST
+
+## BOQ readiness requires official GeM attachment URLs
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) requires an HTTPS GeM source before a document can support the expected count, a row citation or cached attachment review. A stored hash on an unofficial or non-HTTPS URL leaves the attachment listed and its evidence provisional. A read-only audit found 2,861 live available, hashed bid, BOQ, ATC and specification records, all on matching GeM URLs.
+- At 16:06 IST, all three pack views still showed GEM/2026/B/8353993 with 11 extracted rows, zero certified rows, and a specification awaiting image review. Direct retrieval through the web tool did not establish the BOQ, ATC, or specification bytes for GEM/2026/B/8346659. Its BOQ count remains unavailable. Both packs remain provisional.
+- At 16:05 IST, Project A was 289,107 bytes over the ingestion guard. The pump had 60 publication jobs due and none running. The 22 December job was still awaiting its first attempt. The 21 December job retained two pages, with earlier GeM network failures. Zero of 15 recent windows were verified. [GeM draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+- The new fixture cases failed against the prior report. All 60 read-only PostgreSQL checks, 171 repository tests, and the build passed.
+
+## Prior checkpoint — 22 December 2026, 11:02 IST
 
 ## BOQ readiness reports file availability separately from certification
 

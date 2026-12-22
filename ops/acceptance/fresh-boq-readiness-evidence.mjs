@@ -58,7 +58,7 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
     ), available_documents AS (
       SELECT kind, url, sha256 FROM pack_documents
       WHERE availability = 'available'
-        AND NULLIF(btrim(url), '') IS NOT NULL
+        AND url ~* '^https://([a-z0-9-]+[.])*gem[.]gov[.]in/'
         AND sha256 ~ '^[0-9a-fA-F]{64}$'
     ), current_items AS (
       SELECT item ->> 'item_key' AS key, item ->> 'source_url' AS url, item ->> 'source_hash' AS sha256,

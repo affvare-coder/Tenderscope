@@ -155,6 +155,10 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
       'truncated', false)) || page)
       FROM jsonb_array_elements(checked) AS entries(page)) AS checked
   FROM review_cases
+), source_host_cases(name, url) AS (
+  VALUES
+    ('BOQ on a different host', 'https://example.org/fixture-boq.csv'),
+    ('BOQ on an HTTP link', 'http://bidplus.gem.gov.in/fixture-boq.csv')
 ), sources AS (
   SELECT 1 AS id, name AS source_kind,
     CASE WHEN patch = 'null'::jsonb THEN NULL
@@ -185,6 +189,12 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     'documents', (data -> 'documents') || jsonb_build_array(jsonb_build_object(
       'kind', 'atc', 'availability', 'available', 'official_url', url, 'content_hash', repeat('f', 64))))
   FROM baseline CROSS JOIN review_documents
+  UNION ALL
+  SELECT 1, name, data || jsonb_build_object(
+    'expected', expected || jsonb_build_object('source_url', url),
+    'documents', jsonb_build_array(jsonb_build_object(
+      'kind', 'boq', 'availability', 'available', 'official_url', url, 'content_hash', repeat('a', 64))))
+  FROM baseline CROSS JOIN source_host_cases
   UNION ALL
   SELECT 1, 'BOQ attached without confirmed bytes', data || jsonb_build_object(
     'expected', expected,
@@ -251,6 +261,11 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     AND a.attachment_availability #> '{atc,with_complete_cached_text_review}' IS NOT DISTINCT FROM to_jsonb(c.expected_complete)
     AND a.readiness_scope IS NOT DISTINCT FROM 'PROVISIONAL_NO_CERTIFIED_ROWS'
   FROM review_cases c LEFT JOIN actual a ON a.source_kind = c.name
+  UNION ALL
+  SELECT a.boq_attachment_availability IS NOT DISTINCT FROM '{"listed":1,"available_with_hash":0}'::jsonb
+    AND a.expected_source_matches IS FALSE
+    AND a.readiness_scope IS NOT DISTINCT FROM 'PROVISIONAL_EXPECTED_SOURCE_UNMATCHED'
+  FROM source_host_cases c LEFT JOIN actual a ON a.source_kind = c.name
   UNION ALL
   SELECT count(*) = 1 AND bool_and(
     boq_attachment_availability = '{"listed":1,"available_with_hash":0}'::jsonb
