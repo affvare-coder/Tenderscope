@@ -1,4 +1,13 @@
-# Current state — 22 December 2026, 06:02 IST
+# Current state — 23 December 2026, 07:01 IST
+
+## Capacity report separates the publication and recovery backlogs
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) reports due jobs and the oldest eligibility timestamp for each publication lane. It includes older recovery jobs outside the 15-window publication report. Due timestamps describe queue eligibility. Verified coverage still requires the existing completion receipt.
+- At 07:01 IST, Project A was 584,019 bytes above the ingestion guard. There were 27 publication jobs due, the oldest eligible since 17 December at 10:28 IST, and 34 recovery jobs due, the oldest eligible since 9 December at 11:37 IST. No publication jobs were running. Restoring headroom requires an interactive approved capacity action.
+- The 22 and 23 December GeM jobs were awaiting their first attempts. The 21 December job retained two completed pages and earlier network errors. Zero of 15 recent windows were verified, and the missed-bid count is unknown. Both tracked BOQ packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+- All seven read-only PostgreSQL fixture checks passed, and the report ran read-only against Project A. The local workspace runner was unavailable, so repository-wide checks were left to GitHub CI.
+
+## Prior checkpoint — 22 December 2026, 06:02 IST
 
 ## Capacity recovery check identifies the worker response to a pump wake
 

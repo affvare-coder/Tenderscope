@@ -7,7 +7,7 @@ const report = readFileSync(new URL('./native-pump-capacity-evidence.sql', impor
   .replace('pg_database_size(current_database())', 'fixture.size')
   .replace('tenderscope_private.sync_budget_allowance(c.checked_at)', 'fixture.allowance')
   .replaceAll('public.system_alerts', '(SELECT * FROM fixture_alerts WHERE scenario = fixture.id)')
-  .replaceAll('public.sync_jobs', 'fixture_jobs')
+  .replaceAll('public.sync_jobs', '(SELECT * FROM fixture_jobs WHERE scenario = fixture.id)')
   .replace('net._http_response', 'fixture_responses')
   .replaceAll('public.sync_state', '(SELECT * FROM fixture_state WHERE scenario = fixture.id)');
 
@@ -61,12 +61,14 @@ process.stdout.write(`WITH fixtures(id, size, expected, expected_bytes, expect_a
     (6,'NO_COUNTED_WAKE',NULL,NULL),
     (7,'WAKE_HTTP_RESPONSE_ERROR',503,interval '30 seconds')
 ), fixture_jobs AS (
-  SELECT j.state, at + j.available_offset AS available_at, jsonb_build_object('kind',j.kind) AS payload
-  FROM fixture_clock CROSS JOIN (VALUES
+  SELECT id AS scenario, j.state, at + j.available_offset AS available_at,
+    jsonb_build_object('kind',j.kind) AS payload
+  FROM fixtures CROSS JOIN fixture_clock CROSS JOIN (VALUES
     ('queued','publication',interval '0'),('queued','publication_recovery',interval '-4 hours'),
     ('queued','publication',interval '1 minute'),('running','publication',interval '-1 minute'),
-    ('queued','document',interval '0'),('succeeded','publication',interval '0')
+    ('queued','document',interval '-2 days'),('succeeded','publication',interval '-10 days')
   ) j(state,kind,available_offset)
+  WHERE id <> 5 OR j.kind <> 'publication_recovery'
 ), checks AS (
   SELECT
     r.pump_capacity_status IS NOT DISTINCT FROM fixture.expected
@@ -84,7 +86,12 @@ process.stdout.write(`WITH fixtures(id, size, expected, expected_bytes, expect_a
     AND r.native_wake_response_status IS NOT DISTINCT FROM response.status
     AND r.last_native_wake_http_status IS NOT DISTINCT FROM response.http_status
     AND r.last_native_wake_response_at IS NOT DISTINCT FROM fixture.at - response.response_age
-    AND r.publication_retries_due = 2 AND r.publication_retries_in_backoff = 1 AND r.publication_jobs_running = 1 AS passed
+    AND r.publication_retries_due = CASE WHEN fixture.id=5 THEN 1 ELSE 2 END
+    AND r.publication_lane_jobs_due = 1 AND r.oldest_publication_lane_due_at = fixture.at
+    AND r.recovery_lane_jobs_due = CASE WHEN fixture.id=5 THEN 0 ELSE 1 END
+    AND r.oldest_recovery_lane_due_at IS NOT DISTINCT FROM
+      (CASE WHEN fixture.id<>5 THEN fixture.at - interval '4 hours' END)
+    AND r.publication_retries_in_backoff = 1 AND r.publication_jobs_running = 1 AS passed
   FROM (SELECT * FROM fixtures CROSS JOIN fixture_clock) fixture
   JOIN response_expectations response ON response.id=fixture.id
   LEFT JOIN LATERAL (

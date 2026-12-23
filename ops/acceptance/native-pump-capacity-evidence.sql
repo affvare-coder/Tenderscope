@@ -2,6 +2,7 @@
 -- after the session. A newer counted wake documents a wake request only.
 -- The wake budget is a separate check. An available slot does not confirm a wake.
 -- HTTP response evidence concerns the worker endpoint only.
+-- Due times describe queue eligibility across all retained jobs in each lane.
 -- Use publication-recovery-evidence.sql for page progress and source coverage.
 WITH capacity AS MATERIALIZED (
   SELECT statement_timestamp() AS checked_at,
@@ -16,6 +17,14 @@ WITH capacity AS MATERIALIZED (
 ), publication_queue AS (
   SELECT count(*) FILTER (WHERE j.state = 'queued' AND j.available_at <= c.checked_at) AS retry_due,
     count(*) FILTER (WHERE j.state = 'queued' AND j.available_at > c.checked_at) AS in_backoff,
+    count(*) FILTER (WHERE j.state = 'queued' AND j.available_at <= c.checked_at
+      AND j.payload ->> 'kind' = 'publication') AS publication_due,
+    min(j.available_at) FILTER (WHERE j.state = 'queued' AND j.available_at <= c.checked_at
+      AND j.payload ->> 'kind' = 'publication') AS oldest_publication_due_at,
+    count(*) FILTER (WHERE j.state = 'queued' AND j.available_at <= c.checked_at
+      AND j.payload ->> 'kind' = 'publication_recovery') AS recovery_due,
+    min(j.available_at) FILTER (WHERE j.state = 'queued' AND j.available_at <= c.checked_at
+      AND j.payload ->> 'kind' = 'publication_recovery') AS oldest_recovery_due_at,
     count(*) FILTER (WHERE j.state = 'running') AS running
   FROM public.sync_jobs j CROSS JOIN capacity c
   WHERE j.state IN ('queued', 'running')
@@ -47,6 +56,10 @@ SELECT c.checked_at, c.database_bytes, c.guard_at_bytes,
     WHEN b.counted_calls >= b.allowed_calls THEN 'WAKE_BUDGET_EXHAUSTED'
     ELSE 'WAKE_BUDGET_AVAILABLE' END AS native_wake_budget_status,
   q.retry_due AS publication_retries_due,
+  q.publication_due AS publication_lane_jobs_due,
+  q.oldest_publication_due_at AS oldest_publication_lane_due_at,
+  q.recovery_due AS recovery_lane_jobs_due,
+  q.oldest_recovery_due_at AS oldest_recovery_lane_due_at,
   q.in_backoff AS publication_retries_in_backoff,
   q.running AS publication_jobs_running
 FROM capacity c CROSS JOIN guard_alert a CROSS JOIN publication_queue q
