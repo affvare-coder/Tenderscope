@@ -4,6 +4,7 @@
 -- An absent due-day record is a gap in retained queue evidence.
 -- Listing contact records a fetch. The worker may still be processing that page.
 -- Capacity describes the existing pump's size check at report time.
+-- Fresh-head priority describes the current dispatcher's 26-hour ranking rule.
 WITH report_options AS (
   -- Set true to also see older daily jobs still in the recovery queue.
   SELECT false AS include_older_recovery
@@ -43,6 +44,12 @@ WITH report_options AS (
     j.available_at,
     j.updated_at,
     j.lease_until,
+    CASE WHEN j.state = 'queued' AND j.available_at <= statement_timestamp()
+      AND j.payload ->> 'kind' = 'publication' AND j.payload ->> 'coverage_mode' = 'daily_head'
+      AND NOT (j.cursor ? 'publication')
+      THEN CASE WHEN j.created_at > statement_timestamp() - interval '26 hours'
+        THEN 'ELIGIBLE_FRESH_DAILY_HEAD' ELSE 'OUTSIDE_FRESH_DAILY_HEAD_WINDOW' END
+    END AS fresh_daily_head_priority,
     CASE WHEN parsed.listing_contact BETWEEN j.created_at AND statement_timestamp()
       THEN parsed.listing_contact END AS last_listing_contact_at,
     parsed.next_page,
@@ -194,6 +201,7 @@ SELECT
     ELSE NULL
   END AS eligible_wait_seconds,
   overdue.candidate_continuation_rank,
+  j.fresh_daily_head_priority,
   j.updated_at,
   j.last_listing_contact_at,
   j.publication_job_kind,

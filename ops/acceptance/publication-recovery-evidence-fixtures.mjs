@@ -249,6 +249,24 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candida
   FROM fixture_jobs j JOIN first_attempt_cases c ON c.job_id = j.id CROSS JOIN fixture_clock clock
 ), first_attempt_report AS (
 ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'first_attempt_jobs')}
+), fresh_head_cases(id, state, age, available_offset, kind, mode, cursor, expected) AS (
+  VALUES
+    (1,'queued',interval '25 hours 59 minutes',interval '0','publication','daily_head','{}'::jsonb,'ELIGIBLE_FRESH_DAILY_HEAD'),
+    (2,'queued',interval '26 hours',interval '0','publication','daily_head','{}','OUTSIDE_FRESH_DAILY_HEAD_WINDOW'),
+    (3,'queued',interval '3 days',interval '0','publication','daily_head','{}','OUTSIDE_FRESH_DAILY_HEAD_WINDOW'),
+    (4,'queued',interval '25 hours',interval '1 second','publication','daily_head','{}',NULL),
+    (5,'queued',interval '25 hours',interval '0','publication','daily_head','{"publication":{"page":1}}',NULL),
+    (6,'queued',interval '25 hours',interval '0','publication_recovery','daily_head','{}',NULL),
+    (7,'running',interval '25 hours',interval '0','publication','daily_head','{}',NULL),
+    (8,'queued',interval '25 hours',interval '0','publication','other','{}',NULL)
+), fresh_head_jobs AS (
+  SELECT j.id,j.dedupe_key,c.state,0 AS attempts,0 AS failure_streak,
+    clock.at - c.age AS created_at,clock.at + c.available_offset AS available_at,
+    j.updated_at,j.lease_until,c.cursor,'{}'::jsonb AS stats,
+    jsonb_build_object('kind',c.kind,'coverage_mode',c.mode) AS payload
+  FROM fixture_jobs j JOIN fresh_head_cases c ON c.id=j.id CROSS JOIN fixture_clock clock
+), fresh_head_report AS (
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'fresh_head_jobs')}
 ), daily_recovery_jobs AS (
   SELECT j.id, j.dedupe_key, j.state, j.attempts, j.failure_streak,
     j.created_at, j.available_at, j.updated_at, j.lease_until, j.cursor, j.stats,
@@ -381,6 +399,12 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_r
     AND a.worker_lease_until IS NOT DISTINCT FROM (CASE WHEN c.state = 'running' THEN clock.at + c.lease_offset END)
   FROM first_attempt_cases c CROSS JOIN fixture_day CROSS JOIN fixture_clock clock
   LEFT JOIN first_attempt_report a ON a.publication_day = day - c.job_id
+  UNION ALL
+  SELECT a.fresh_daily_head_priority IS NOT DISTINCT FROM c.expected
+    AND NOT a.verified_ordered_window
+    AND (c.id NOT IN (1,2,3) OR a.evidence_scope = 'AWAITING_FIRST_ATTEMPT')
+  FROM fresh_head_cases c CROSS JOIN fixture_day
+  JOIN fresh_head_report a ON a.publication_day = day - c.id
   UNION ALL
   SELECT a.completed_pages = 2 AND a.next_page = 3 AND a.retry_status = 'ELIGIBLE_WAIT_OVER_4H'
     AND a.candidate_continuation_rank IS NULL AND a.evidence_scope = 'PROVISIONAL_PARTIAL_PROGRESS'

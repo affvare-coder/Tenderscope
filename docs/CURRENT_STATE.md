@@ -1,4 +1,13 @@
-# Current state — 23 December 2026, 07:01 IST
+# Current state — 26 December 2026, 04:57 IST
+
+## Publication evidence identifies daily scans outside fresh-head priority
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) reports the live dispatcher's 26-hour priority window for eligible daily publication jobs without a saved cursor. The 22 and 23 December jobs were still awaiting their first attempts and had aged out of this priority. They remain queued. This field describes ranking eligibility and does not imply a claim or completed coverage.
+- At 04:57 IST, Project A was 186,029 bytes below the ingestion guard and the guard alert had cleared. The pump counted 75 wake requests today. Its latest retained response, at 04:56 IST, was HTTP 500. There were 63 publication and recovery jobs due and none running. The 24, 25 and 26 December scans each recorded GeM network errors with zero completed pages. Zero of 15 windows were verified. The missed-bid count remains unknown.
+- The dispatcher preflight returned `UNEXPECTED_REVISION` for live digest `d9911a6aae4105c7101d6d98e506aea5`. The continuation overlay remains pinned to the older tested definition. Applying it requires an isolated replay against the current dispatcher and an interactive approved release.
+- All 106 read-only PostgreSQL checks, 170 repository tests, and the build passed. Both BOQ packs remain provisional. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows, and GEM/2026/B/8346659 still lacks a verified count. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 23 December 2026, 07:01 IST
 
 ## Capacity report separates the publication and recovery backlogs
 
