@@ -1,4 +1,13 @@
-# Current state — 26 December 2026, 04:57 IST
+# Current state — 26 December 2026, 10:00 IST
+
+## GeM continuation overlay replayed against the current live dispatcher
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) pins the continuation overlay, rollback and readback to the current live baseline `d9911a6aae4105c7101d6d98e506aea5`. The candidate digest is `4efc820eb0d4e8511bc49b82e74f3b33`. The change keeps the existing second-turn ranking proposal. The live preflight returned `BASELINE` with the expected execution permissions.
+- The exact live dispatcher and document-lane view ran with synthetic rows in disposable PostgreSQL. Baseline, candidate, repeated application and rollback checks passed. The new case preserves the reconciliation turn, the progressed same-day scan's saved page and hourly marker, and the single-worker lease. The guards rejected an unrecognized definition. Seven fallback replay cases, all 170 repository tests, and the build passed.
+- At 10:00 IST, Project A was 79,533 bytes below the ingestion guard. The latest counted pump wake returned HTTP 500. There were 62 publication and recovery jobs due, one in backoff and one running at the snapshot. The 26 December scan recorded 11 attempts with zero completed pages. The 22 and 23 December scans still awaited their first attempts outside fresh-head priority. GeM network failures remain a separate source gap. Zero of 15 recent windows were verified, and both BOQ packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+- The overlay is ready for interactive release review. The replay establishes claim ordering with synthetic jobs. It does not establish source coverage or resolve the HTTP 500 response.
+
+## Prior checkpoint — 26 December 2026, 04:57 IST
 
 ## Publication evidence identifies daily scans outside fresh-head priority
 

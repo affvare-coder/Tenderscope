@@ -292,4 +292,48 @@ BEGIN
     END IF;
   END LOOP;
 END $interleaved_rotation$;
+
+-- The current dispatcher reserves a progressed same-day scan behind a due
+-- reconciliation after a light-head claim. The continuation overlay must
+-- leave that reservation and the single running lease intact.
+DO $progressed_daily_reservation$
+DECLARE
+  hour_key text := to_char(now() at time zone 'UTC','YYYY-MM-DD"T"HH24');
+  selected jsonb;
+  expected text;
+BEGIN
+  UPDATE pg_temp.sync_jobs SET state='succeeded';
+  UPDATE pg_temp.sync_state SET state=jsonb_build_object('discovery_streak',4,
+    'document_streak',0,'cadence',jsonb_build_object('window',hour_key,'light_head',1))
+  WHERE key='queue_dispatch';
+  INSERT INTO pg_temp.sync_jobs(run_id,mode,dedupe_key,payload,cursor,stats,created_at,available_at,failure_streak)
+  SELECT r.id,r.mode,j.name,jsonb_build_object('kind',j.kind,'coverage_mode','daily_head'),
+    j.cursor,j.stats,now()-j.age,now()-j.due_for,j.failures
+  FROM pg_temp.sync_runs r
+  CROSS JOIN (VALUES
+    ('progressed-retry','publication','{"publication":{"page":3}}'::jsonb,'{"publication_pages":2}'::jsonb,
+      interval '0',interval '15 minutes',1),
+    ('earlier-reconciliation','reconciliation_tick','{}','{}',interval '1 hour',interval '0',0),
+    ('another-light-head','light_head','{}','{}',interval '1 hour',interval '0',0),
+    ('older-continuation','publication','{"publication":{"page":9}}','{"publication_pages":8}',
+      interval '3 days',interval '5 hours',1)
+  ) j(name,kind,cursor,stats,age,due_for,failures);
+
+  FOREACH expected IN ARRAY ARRAY['earlier-reconciliation','progressed-retry'] LOOP
+    selected:=pg_temp.claim_sync_job('fixture-progressed-reservation',30);
+    IF selected->>'dedupe_key' IS DISTINCT FROM expected THEN
+      RAISE EXCEPTION 'Progressed reservation expected %, claimed %',expected,selected->>'dedupe_key';
+    END IF;
+    IF pg_temp.claim_sync_job('fixture-overlapping-reservation',30) IS NOT NULL THEN
+      RAISE EXCEPTION 'Progressed reservation allowed concurrent leases';
+    END IF;
+    IF expected='progressed-retry'
+      AND ((selected#>>'{cursor,publication,page}')::int IS DISTINCT FROM 3
+        OR (SELECT state#>>'{cadence,daily_page_one_retry_hour}' FROM pg_temp.sync_state
+            WHERE key='queue_dispatch') IS DISTINCT FROM hour_key) THEN
+      RAISE EXCEPTION 'Progressed reservation lost the saved page or hourly marker';
+    END IF;
+    UPDATE pg_temp.sync_jobs SET state='succeeded' WHERE id=(selected->>'id')::uuid;
+  END LOOP;
+END $progressed_daily_reservation$;
 ROLLBACK;

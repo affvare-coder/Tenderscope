@@ -38,7 +38,7 @@ WITH dispatcher AS (
 )
 SELECT name, expected, replayed_claim, digest,
   CASE
-    WHEN digest <> '1b5ab6b3c8d88261733ddc40706b4390' THEN 'DISPATCHER_REVISION_CHANGED'
+    WHEN digest <> 'd9911a6aae4105c7101d6d98e506aea5' THEN 'DISPATCHER_REVISION_CHANGED'
     WHEN replayed_claim IS DISTINCT FROM expected THEN 'UNEXPECTED_RESULT'
     ELSE 'REPRODUCED'
   END AS result

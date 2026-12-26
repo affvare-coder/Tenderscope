@@ -3,7 +3,7 @@
 DO $candidate$
 DECLARE
   definition text := pg_get_functiondef('public.claim_sync_job(text,integer)'::regprocedure);
-  deployed_digest constant text := '1b5ab6b3c8d88261733ddc40706b4390';
+  deployed_digest constant text := 'd9911a6aae4105c7101d6d98e506aea5';
   original constant text := $old$ -- After an actual first publication claim, give the least recently tried window a turn.
  case when streak=1 and payload->>'kind'='publication' and qs->>'last_claimed_publication_id' is not null
       then sj.updated_at end asc nulls last,$old$;
