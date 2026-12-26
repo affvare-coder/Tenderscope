@@ -1,4 +1,13 @@
-# Current state — 26 December 2026, 10:00 IST
+# Current state — 26 December 2026, 15:06 IST
+
+## Capacity recovery check requires worker transport evidence after guard clearance
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) updates the read-only pump check to compare the latest counted wake with the most recent guard clearance. It distinguishes an open guard, a cleared guard awaiting a new wake, and a counted wake with or without confirmed HTTP success. The live pump can clear the guard and count a wake at the same timestamp. An HTTP 2xx confirms worker endpoint transport. Publication progress and verified coverage come from the separate queue report.
+- At 15:06 IST, Project A held 485,035,155 bytes, 35,155 bytes above the guard. The guard reopened at 12:36 IST. The last counted wake at 12:32 IST timed out, and 38 released wake slots were unused. There were 64 publication and recovery jobs due and none running. Capacity recovery requires an interactive approved action.
+- The 26 December GeM scan recorded 12 attempts and zero completed pages. The 25 and 24 December scans also had zero completed pages and recorded GeM network failures. The 22 and 23 December scans still awaited first attempts. Zero of 15 recent windows were verified and the missed-bid count is unknown.
+- All 11 isolated PostgreSQL checks, 170 repository tests and the build passed. Both BOQ packs remain provisional. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 still lacks a verified count and hash-pinned ATC and specification copies. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 26 December 2026, 10:00 IST
 
 ## GeM continuation overlay replayed against the current live dispatcher
 
