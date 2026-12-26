@@ -1,4 +1,13 @@
-# Current state — 26 December 2026, 15:06 IST
+# Current state — 26 December 2026, 20:06 IST
+
+## Parser-cache capacity screen finds no trailing main-heap space
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds a read-only parser-cache capacity screen. It holds back recent or unfinished rows and checks older complete rows against exact URLs in current documents, document history and pending or failed document jobs. The report returns aggregate counts, row sizes and the trailing main-heap bound.
+- At 20:06 IST, the cache held 3,755 rows in 15,679,488 allocated bytes. The screen found 277 older complete rows without one of the checked links, with a row-size tally of 1,412,288 bytes. A protected row occupied the final visible heap block, leaving zero bytes in the screened main-heap tail bound. This does not measure index, TOAST or rewrite savings. An approved capacity action still requires a current restorable backup, dependency review and a physical disk and WAL preflight.
+- At 20:04 IST, Project A was 43,347 bytes above the guard. There were 64 jobs due and none running. The last counted wake was the 12:32 IST timeout. The 26 December scan had 12 attempts and zero completed pages with GeM network errors. Zero of 15 recent windows were verified. The missed-bid count is unknown.
+- Ten isolated PostgreSQL assertions, 170 repository tests and the build passed. Both BOQ packs remain provisional. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 has no verified expected count. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 26 December 2026, 15:06 IST
 
 ## Capacity recovery check requires worker transport evidence after guard clearance
 
