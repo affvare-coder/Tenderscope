@@ -1,4 +1,14 @@
-# Current state — 26 December 2026, 20:06 IST
+# Current state — 27 December 2026, 01:02 IST
+
+## Parser-cache release preflight checks current locks and worker leases
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds a read-only preflight for an approved parser-cache maintenance window. It checks held or waiting relation locks, active or unreconciled running worker leases, and the retention lease. The check acquires no maintenance lock. A release still requires a current restorable backup, dependency review, disk and WAL verification, and a fresh exclusive-lock check.
+- At 01:02 IST, the live snapshot showed no held or waiting cache relation locks and no running worker leases. The retention lease had expired. This records the visible state at the time of the query.
+- At 01:00 IST, Project A was 43,347 bytes above the ingestion guard. There were 65 publication and recovery jobs due, up from 64, and none running. All 16 released wake slots for 27 December were unused. The last counted wake was still at 12:32 IST on 26 December. Its previously observed timeout was outside the retained response sample.
+- The 27 December GeM job was awaiting its first attempt. The 26 December job had 12 attempts and zero completed pages after GeM network failures. Zero of 15 recent publication windows were verified. Both BOQ packs remain provisional, with zero certified rows for GEM/2026/B/8353993 and no verified expected count for GEM/2026/B/8346659. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+- Eight isolated PostgreSQL cases, 170 repository tests and the build passed.
+
+## Prior checkpoint — 26 December 2026, 20:06 IST
 
 ## Parser-cache capacity screen finds no trailing main-heap space
 
