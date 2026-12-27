@@ -141,7 +141,11 @@ if (!/^GEM\/[0-9]{4}\/B\/[0-9]+$/.test(bidNumber)) {
             AND NOT EXISTS (
               SELECT 1 FROM cached_reviews c
               WHERE c.kind = d.kind AND c.url = d.url AND c.sha256 = d.sha256
-                AND c.page_count < citation.page_number
+                AND (c.page_count < citation.page_number OR EXISTS (
+                  SELECT 1 FROM jsonb_array_elements(c.pages) AS checked(page)
+                  WHERE checked.page -> 'page' = to_jsonb(citation.page_number)
+                    AND checked.page -> 'needs_image_review' = 'true'::jsonb
+                ))
             )
         )
         AND (

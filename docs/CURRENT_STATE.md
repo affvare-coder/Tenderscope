@@ -1,4 +1,13 @@
-# Current state — 27 December 2026, 06:06 IST
+# Current state — 27 December 2026, 11:04 IST
+
+## BOQ citations remain provisional when the cited page is flagged for image review
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) withholds a certification match when cached evidence for the same document kind, URL and hash flags the cited page for image review. A flag on another page or document version does not block the citation. Reported certification counts remain visible, and final pack gates still apply.
+- The new fixture failed against the previous query. All 62 isolated PostgreSQL checks, 177 repository tests and the build passed.
+- The updated read-only query still reports 11 extracted rows and zero certified rows for GEM/2026/B/8353993, with a specification image-review flag. GEM/2026/B/8346659 still lacks a verified BOQ count and hash-pinned ATC and specification copies. Both packs remain provisional.
+- At 11:02 IST, Project A was 125,267 bytes above the ingestion guard, with 65 publication and recovery jobs due and none running. The 27 December job still awaited its first attempt. The 26 December job had 12 attempts and zero completed pages after GeM network failures. Zero of 15 recent windows were verified. [GeM draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+
+## Prior checkpoint — 27 December 2026, 06:06 IST
 
 ## BOQ counts require unambiguous schedule columns and complete item rows
 

@@ -88,6 +88,15 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     ('citing BOQ as specification', jsonb_build_array(first, second || jsonb_build_object('spec_url', second->'url', 'spec_sha', second->'sha')), 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1)
   ) AS scenarios(name, certifications, scope, matched)
   UNION ALL
+  SELECT name, jsonb_set(data, '{documents,1,content_hash}', to_jsonb(repeat('e', 64)))
+    || jsonb_build_object('certified_rows', jsonb_build_array(
+      first || jsonb_build_object('spec_sha', repeat('e', 64), 'spec_page', first_page),
+      second || jsonb_build_object('spec_sha', repeat('e', 64), 'spec_page', 2))), scope, matched
+  FROM cited_rows CROSS JOIN (VALUES
+    ('citation on flagged page', 1, 'PROVISIONAL_CERTIFIED_EVIDENCE_UNMATCHED', 1),
+    ('citations on cleared page', 2, 'CERTIFICATION_REPORTED_FINAL_GATES_REQUIRED', 2)
+  ) AS page_review(name,first_page,scope,matched)
+  UNION ALL
   SELECT name, jsonb_set(data, '{documents,1,kind}', to_jsonb(kind))
     || jsonb_build_object('certified_rows', jsonb_build_array(first, second)), scope, matched
   FROM cited_rows CROSS JOIN (VALUES
@@ -210,7 +219,8 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
     jsonb_build_object('kind', 'specification', 'url', 'https://bidplus.gem.gov.in/fixture-spec.pdf',
       'sha', repeat('c', 64), 'checked_pages', '[{"page":1,"needs_image_review":true}]'::jsonb),
     jsonb_build_object('kind', 'specification', 'url', 'https://bidplus.gem.gov.in/fixture-spec.pdf',
-      'sha', repeat('e', 64), 'pages', 1, 'checked_pages', '[{"page":1,"needs_image_review":true}]'::jsonb),
+      'sha', repeat('e', 64), 'pages', 2, 'checked_pages',
+      '[{"page":1,"needs_image_review":true},{"page":2,"needs_image_review":false}]'::jsonb),
     jsonb_build_object('kind', 'specification', 'url', 'https://bidplus.gem.gov.in/fixture-spec.pdf',
       'sha', repeat('b', 64), 'pages', 2, 'checked_pages', '[]'::jsonb),
     jsonb_build_object('kind', 'atc', 'url', 'https://bidplus.gem.gov.in/fixture-atc.pdf',
@@ -245,7 +255,8 @@ process.stdout.write(`WITH cases(name, patch, expected_scope, expected_certified
   ) FROM actual WHERE source_kind = 'distinct attachment availability'
   UNION ALL
   SELECT a.readiness_scope IS NOT DISTINCT FROM c.scope AND a.matched_certified_rows IS NOT DISTINCT FROM c.matched
-    AND a.attachment_availability #> '{specification,with_cached_pages}' = '0'::jsonb
+    AND a.attachment_availability #> '{specification,with_cached_pages}' =
+      to_jsonb(CASE WHEN c.name IN ('citation on flagged page', 'citations on cleared page') THEN 1 ELSE 0 END)
   FROM citation_cases c LEFT JOIN actual a ON a.source_kind = c.name
   UNION ALL
   SELECT a.item_source_match_rows IS NOT DISTINCT FROM c.matches_expected
