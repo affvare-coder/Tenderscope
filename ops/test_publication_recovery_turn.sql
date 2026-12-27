@@ -336,4 +336,46 @@ BEGIN
     UPDATE pg_temp.sync_jobs SET state='succeeded' WHERE id=(selected->>'id')::uuid;
   END LOOP;
 END $progressed_daily_reservation$;
+
+DO $aged_first_attempt$
+DECLARE
+  scenario record;
+  selected jsonb;
+  expected text;
+  candidate boolean := current_setting('tenderscope.fixture_continuation_candidate', true) IS NOT DISTINCT FROM 'on';
+BEGIN
+  FOR scenario IN SELECT * FROM (VALUES
+    ('exact age and wait', interval '26 hours', interval '4 hours', 0, '{}'::jsonb, false, candidate),
+    ('fresh head ahead', interval '45 hours', interval '10 hours', 0, '{}'::jsonb, true, false),
+    ('not yet overdue', interval '45 hours', interval '3 hours 59 minutes 59 seconds', 0, '{}'::jsonb, false, false),
+    ('active backoff', interval '45 hours', interval '-1 minute', 0, '{}'::jsonb, false, false),
+    ('previous attempt', interval '45 hours', interval '10 hours', 1, '{}'::jsonb, false, false),
+    ('records already scanned', interval '45 hours', interval '10 hours', 0, '{"records_scanned":1}'::jsonb, false, false)
+  ) AS cases(name, age, eligible_for, attempts, stats, fresh_due, expect_aged)
+  LOOP
+    DELETE FROM pg_temp.sync_jobs;
+    UPDATE pg_temp.sync_state SET state='{"discovery_streak":1}' WHERE key='queue_dispatch';
+    INSERT INTO pg_temp.sync_jobs(run_id,mode,dedupe_key,payload,cursor,stats,created_at,updated_at,available_at,attempts)
+    SELECT r.id,r.mode,j.name,jsonb_build_object('kind','publication','coverage_mode','daily_head'),
+      j.cursor,j.stats,now()-j.age,now()-j.idle,now()-j.eligible_for,j.attempts
+    FROM pg_temp.sync_runs r CROSS JOIN (VALUES
+      ('first-aged', '{}'::jsonb, scenario.stats, scenario.age, scenario.age, scenario.eligible_for, scenario.attempts, true),
+      ('newer-retry', '{"publication":{"page":1}}', '{}', interval '10 hours', interval '1 hour', interval '1 hour', 1, true),
+      ('fresh', '{}', '{}', interval '1 hour', interval '1 hour', interval '1 hour', 0, scenario.fresh_due)
+    ) j(name,cursor,stats,age,idle,eligible_for,attempts,enqueue) WHERE j.enqueue;
+    expected := CASE WHEN scenario.fresh_due THEN 'fresh'
+      WHEN scenario.expect_aged THEN 'first-aged' ELSE 'newer-retry' END;
+    selected := pg_temp.claim_sync_job('fixture-aged-first-attempt',30);
+    IF selected->>'dedupe_key' IS DISTINCT FROM expected THEN
+      RAISE EXCEPTION 'Aged first attempt case %, expected %, claimed %',scenario.name,expected,selected->>'dedupe_key';
+    END IF;
+    IF scenario.expect_aged AND
+      (selected->'cursor' IS DISTINCT FROM '{}'::jsonb OR (selected->>'attempts')::int IS DISTINCT FROM 0) THEN
+      RAISE EXCEPTION 'Aged first attempt altered the unstarted checkpoint';
+    END IF;
+    IF pg_temp.claim_sync_job('fixture-competing-first-attempt',30) IS NOT NULL THEN
+      RAISE EXCEPTION 'Aged first attempt allowed concurrent leases';
+    END IF;
+  END LOOP;
+END $aged_first_attempt$;
 ROLLBACK;

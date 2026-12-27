@@ -4,19 +4,23 @@ DO $rollback$
 DECLARE
   definition text := pg_get_functiondef('public.claim_sync_job(text,integer)'::regprocedure);
   baseline_digest constant text := 'd9911a6aae4105c7101d6d98e506aea5';
-  candidate_digest constant text := '4efc820eb0d4e8511bc49b82e74f3b33';
+  candidate_digest constant text := 'c1a21ed7471f2fbae17b8b0e8d71c4bc';
   original constant text := $old$ -- After an actual first publication claim, give the least recently tried window a turn.
  case when streak=1 and payload->>'kind'='publication' and qs->>'last_claimed_publication_id' is not null
       then sj.updated_at end asc nulls last,$old$;
-  proposed constant text := $new$ -- Rotate after a publication claim, or give an overdue continuation the
- -- same turn after another source claim. Earlier reservations still rank first.
+  proposed constant text := $new$ -- Give overdue continuations and aged first attempts the existing
+ -- second source turn after an interleaved claim. Earlier reservations rank first.
  case when streak=1 and payload->>'kind'='publication'
       and (qs->>'last_claimed_publication_id' is not null
            or (payload->>'coverage_mode'='daily_head'
-               and jsonb_typeof(sj.stats->'publication_pages')='number'
-               and sj.stats->>'publication_pages' ~ '^[1-9][0-9]*$'
-               and pg_input_is_valid(sj.stats->>'publication_pages','integer')
-               and sj.available_at<=now()-interval '4 hours'))
+               and sj.available_at<=now()-interval '4 hours'
+               and ((jsonb_typeof(sj.stats->'publication_pages')='number'
+                     and sj.stats->>'publication_pages' ~ '^[1-9][0-9]*$'
+                     and pg_input_is_valid(sj.stats->>'publication_pages','integer'))
+                    or (sj.created_at<=now()-interval '26 hours'
+                        and sj.attempts=0 and sj.failure_streak=0 and sj.cursor='{}'::jsonb
+                        and coalesce(sj.stats->'publication_pages','0'::jsonb)='0'::jsonb
+                        and coalesce(sj.stats->'records_scanned','0'::jsonb)='0'::jsonb))))
       then sj.updated_at end asc nulls last,$new$;
   restored text := replace(definition, proposed, original);
 BEGIN

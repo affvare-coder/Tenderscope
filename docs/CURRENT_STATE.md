@@ -1,4 +1,13 @@
-# Current state — 27 December 2026, 16:00 IST
+# Current state — 27 December 2026, 21:08 IST
+
+## Aged, unstarted GeM scans can use the second publication turn
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) lets a daily scan that aged out of the 26-hour fresh-head window compete for the existing second publication turn after waiting at least four hours. The new path requires zero attempts and failures, an empty cursor, and no recorded page or row progress. Fresh heads and earlier hourly reservations still rank first.
+- Read-only Project A evidence showed the 22 and 23 December daily scans meet those conditions. The live dispatcher is still on the baseline and the queue guard is active. The proposed ordering does not establish a future claim or source coverage.
+- The exact dispatcher and document-lane view ran with synthetic jobs in isolated PostgreSQL. The prior candidate selected a newer retry in the new regression. The revised candidate passed six new first-attempt cases, the existing claim and lease fixture, seven fallback checks, and guarded rollback. All 170 repository tests and the build passed.
+- At 21:04 IST, Project A was 272,723 bytes above the ingestion guard, with 65 publication and recovery jobs due and none running. The 27 December scan still awaited its first attempt. The separate GeM network failures left 26 December at 12 attempts and zero completed pages. Zero of 15 recent windows were verified. Both BOQ packs remain provisional. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 27 December 2026, 16:00 IST
 
 ## Parser-cache restore check can compare exact row contents
 
