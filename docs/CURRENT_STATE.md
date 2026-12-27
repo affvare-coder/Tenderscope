@@ -1,4 +1,13 @@
-# Current state — 27 December 2026, 01:02 IST
+# Current state — 27 December 2026, 16:00 IST
+
+## Parser-cache restore check can compare exact row contents
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) adds a read-only snapshot fingerprint for parser-cache rollback review. Capture the row count and aggregate digest from the same snapshot as an approved backup, then compare them on its disposable restore. The check covers document cache data, parser state and update times without returning individual rows or text.
+- Project A returned a fingerprint over 3,755 current cache rows. This was a live readback. A current production backup and restore have yet to be verified, and source and restored schema, dependencies, disk and WAL require separate checks. All eight isolated PostgreSQL checks, 170 repository tests and the build passed.
+- At 15:59 IST, Project A was 215,379 bytes above the ingestion guard, with 65 publication and recovery jobs due and none running. The pump had counted zero wakes on 27 December. The 27 December job still awaited its first attempt. The separate GeM network failures left the 26 December scan at 12 attempts and zero completed pages. Zero of 15 recent windows were verified.
+- Both BOQ packs remain provisional. GEM/2026/B/8353993 has 11 extracted rows and zero certified rows. GEM/2026/B/8346659 has no verified expected count. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 27 December 2026, 01:02 IST
 
 ## Parser-cache release preflight checks current locks and worker leases
 
