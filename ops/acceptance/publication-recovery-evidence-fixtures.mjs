@@ -232,6 +232,25 @@ ${reportAt("(SELECT at - interval '16 hours 30 minutes' FROM fixture_clock)")}
   FROM fixture_clock CROSS JOIN fixture_day
 ), candidate_report AS (
 ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'candidate_jobs')}
+), second_turn_cases(id, age, idle, due_for, attempts, failures, cursor, stats, expected_basis, expected_rank) AS (
+  VALUES
+    (1,interval '26 hours',interval '7 hours',interval '4 hours',0,0,'{}'::jsonb,'{}'::jsonb,'AGED_FIRST_ATTEMPT',2),
+    (2,interval '40 hours',interval '8 hours',interval '5 hours',2,1,'{"publication":{"page":3}}','{"publication_pages":2}','OVERDUE_CONTINUATION',1),
+    (3,interval '25 hours 59 minutes',interval '9 hours',interval '6 hours',0,0,'{}','{}',NULL,NULL),
+    (4,interval '27 hours',interval '9 hours',interval '3 hours 59 minutes',0,0,'{}','{}',NULL,NULL),
+    (5,interval '27 hours',interval '9 hours',interval '-5 minutes',0,0,'{}','{}',NULL,NULL),
+    (6,interval '27 hours',interval '9 hours',interval '6 hours',1,0,'{}','{}',NULL,NULL),
+    (7,interval '27 hours',interval '9 hours',interval '6 hours',0,1,'{}','{}',NULL,NULL),
+    (8,interval '27 hours',interval '9 hours',interval '6 hours',0,0,'{"publication":{"page":1}}','{}',NULL,NULL),
+    (9,interval '27 hours',interval '9 hours',interval '6 hours',0,0,'{}','{"records_scanned":1}',NULL,NULL),
+    (10,interval '27 hours',interval '9 hours',interval '6 hours',0,0,'{}','{"publication_pages":"0"}',NULL,NULL)
+), second_turn_jobs AS (
+  SELECT j.id,j.dedupe_key,'queued'::text AS state,c.attempts,c.failures AS failure_streak,
+    clock.at - c.age AS created_at,clock.at - c.due_for AS available_at,clock.at - c.idle AS updated_at,
+    j.lease_until,c.cursor,c.stats,'{"kind":"publication","coverage_mode":"daily_head"}'::jsonb AS payload
+  FROM fixture_jobs j JOIN second_turn_cases c ON c.id=j.id CROSS JOIN fixture_clock clock
+), second_turn_report AS (
+${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'second_turn_jobs')}
 ), first_attempt_cases(job_id, state, page, has_contact, lease_offset, expected_scope, expected_retry) AS (
   VALUES
     (9, 'running', 1, false, interval '1 minute', 'FIRST_ATTEMPT_CLAIMED', 'RUNNING_LEASE_ACTIVE'),
@@ -393,6 +412,14 @@ ${reportAt('(SELECT at FROM fixture_clock)').replaceAll('fixture_jobs', 'daily_r
   LEFT JOIN candidate_report a ON a.publication_day = day - c.job_id
   UNION ALL
   SELECT count(*) = 0 FROM candidate_report CROSS JOIN fixture_day WHERE publication_day = day - 20
+  UNION ALL
+  SELECT a.candidate_second_turn_basis IS NOT DISTINCT FROM c.expected_basis
+    AND a.candidate_second_turn_rank IS NOT DISTINCT FROM c.expected_rank
+    AND a.candidate_continuation_rank IS NOT DISTINCT FROM
+      (CASE WHEN c.expected_basis = 'OVERDUE_CONTINUATION' THEN 1 END)
+    AND NOT a.verified_ordered_window
+  FROM second_turn_cases c CROSS JOIN fixture_day
+  LEFT JOIN second_turn_report a ON a.publication_day = day - c.id
   UNION ALL
   SELECT a.evidence_scope IS NOT DISTINCT FROM c.expected_scope AND NOT a.verified_ordered_window
     AND a.retry_status IS NOT DISTINCT FROM c.expected_retry

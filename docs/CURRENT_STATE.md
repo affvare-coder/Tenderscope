@@ -1,4 +1,13 @@
-# Current state — 27 December 2026, 21:08 IST
+# Current state — 28 December 2026, 02:04 IST
+
+## Recovery report shows the draft dispatcher's shared second-turn ranking
+
+- Draft [PR #56](https://github.com/affvare-coder/Tenderscope/pull/56) shows whether a queued job qualifies as an overdue continuation or an aged first attempt and ranks both in the same candidate pool. The pool includes jobs outside the displayed date window and preserves the existing continuation-only rank. The rank applies to the proposed second turn after a non-publication claim. Earlier reservations still govern actual claims.
+- In live readback, the 22 and 23 December jobs ranked 13th and 14th in the candidate pool and were still awaiting their first attempts. Six eligible continuations appeared in the 15-day report. The deployed dispatcher still uses the baseline. All 116 isolated PostgreSQL checks, 170 repository tests and the build passed.
+- At 02:03 IST, Project A was 26,963 bytes above the ingestion guard, with 66 publication and recovery jobs due and none running. The guard had cleared at 00:21 and reopened at 01:00. The pump counted 15 wakes after midnight, with a timeout on the last counted wake at 00:56.
+- The 28 December scan still awaited its first attempt. The 27 December scan recorded three attempts with GeM network failures and zero completed pages. Zero of 15 recent windows were verified. Both BOQ packs remain provisional, with zero certified rows for GEM/2026/B/8353993 and no verified count for GEM/2026/B/8346659. [BOQ draft PR #60](https://github.com/affvare-coder/Tenderscope/pull/60)
+
+## Prior checkpoint — 27 December 2026, 21:08 IST
 
 ## Aged, unstarted GeM scans can use the second publication turn
 

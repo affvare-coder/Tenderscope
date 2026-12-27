@@ -134,18 +134,34 @@ WITH report_options AS (
     AND j.counters_valid AND j.completed_pages > 0 AND j.records_scanned > 0
   ) IS TRUE AS verified_ordered_window
   FROM publication_jobs j
-), overdue_continuations AS (
-  -- Rank all eligible jobs for the candidate's conditional second turn. The
-  -- date window limits display only. Other lanes and state govern actual claims.
-  SELECT j.id, rank() OVER (ORDER BY j.updated_at ASC, j.created_at DESC) AS candidate_continuation_rank
+), second_turn_pool AS (
+  -- Match the candidate's additional eligibility after a non-publication
+  -- claim. The date window limits display only.
+  SELECT j.id, j.updated_at, j.created_at,
+    CASE
+      WHEN jsonb_typeof(j.stats -> 'publication_pages') = 'number'
+        AND j.stats ->> 'publication_pages' ~ '^[1-9][0-9]*$'
+        AND pg_input_is_valid(j.stats ->> 'publication_pages', 'integer')
+        THEN 'OVERDUE_CONTINUATION'
+      WHEN j.created_at <= statement_timestamp() - interval '26 hours'
+        AND j.attempts = 0 AND j.failure_streak = 0 AND j.cursor = '{}'::jsonb
+        AND coalesce(j.stats -> 'publication_pages', '0'::jsonb) = '0'::jsonb
+        AND coalesce(j.stats -> 'records_scanned', '0'::jsonb) = '0'::jsonb
+        THEN 'AGED_FIRST_ATTEMPT'
+    END AS basis
   FROM public.sync_jobs j
   WHERE j.state = 'queued'
     AND j.payload ->> 'kind' = 'publication'
     AND j.payload ->> 'coverage_mode' = 'daily_head'
-    AND jsonb_typeof(j.stats -> 'publication_pages') = 'number'
-    AND j.stats ->> 'publication_pages' ~ '^[1-9][0-9]*$'
-    AND pg_input_is_valid(j.stats ->> 'publication_pages', 'integer')
     AND j.available_at <= statement_timestamp() - interval '4 hours'
+), second_turn_ranks AS (
+  SELECT id, basis,
+    rank() OVER (ORDER BY updated_at ASC, created_at DESC) AS candidate_second_turn_rank,
+    CASE WHEN basis = 'OVERDUE_CONTINUATION'
+      THEN rank() OVER (PARTITION BY basis ORDER BY updated_at ASC, created_at DESC)
+    END AS candidate_continuation_rank
+  FROM second_turn_pool
+  WHERE basis IS NOT NULL
 )
 SELECT
   d.publication_day,
@@ -207,10 +223,12 @@ SELECT
   j.publication_job_kind,
   CASE WHEN j.state = 'running' THEN j.lease_until END AS worker_lease_until,
   capacity.database_bytes >= capacity.guard_at_bytes AS native_pump_guard_reached,
-  greatest(0, capacity.guard_at_bytes - capacity.database_bytes) AS native_pump_headroom_bytes
+  greatest(0, capacity.guard_at_bytes - capacity.database_bytes) AS native_pump_headroom_bytes,
+  overdue.basis AS candidate_second_turn_basis,
+  overdue.candidate_second_turn_rank
 FROM daily_windows d CROSS JOIN pump_capacity capacity
 LEFT JOIN classified_jobs j ON j.publication_day = d.publication_day
-LEFT JOIN overdue_continuations overdue ON overdue.id = j.id
+LEFT JOIN second_turn_ranks overdue ON overdue.id = j.id
 LEFT JOIN LATERAL (
   SELECT failure.job_id, failure.recorded_at, failure.retry_at,
     CASE split_part(failure.error, ':', 1)
