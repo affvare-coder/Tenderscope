@@ -1,0 +1,371 @@
+diff --git a/worker/gem.mjs b/worker/gem.mjs
+index 7dacb3e..954aeb7 100644
+--- a/worker/gem.mjs
++++ b/worker/gem.mjs
+@@ -267,13 +267,28 @@ export function buildPayload(lane, page = 1, { closedWindow = null } = {}) {
+   throw new GemError('INVALID_LANE', 'Unsupported lane kind');
+ }
+
+-export function parseListingResponse(data) {
++function isSourcePageNumber(value) {
++  return (typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value)))
++    && Number.isSafeInteger(Number(value)) && Number(value) >= 0;
++}
++
++export function parseListingResponse(data, {strictPublicationPage = false} = {}) {
+   // Verified official zero-result response (AFMRC, 20 Sep 2026). A generic HTTP404 is still a failure.
+   if (data?.status === 0 && data?.code === 404 && data?.message === 'No data found' && data.response === undefined) return {docs:[],total:0,start:null};
+   if (data?.code !== undefined && Number(data.code) !== 200) throw new GemError('SOURCE_ERROR', 'GeM returned an unsuccessful response code');
+   const response = data?.response?.response ?? data?.response;
+-  if (!response || !Array.isArray(response.docs) || !Number.isFinite(Number(response.numFound))) throw new GemError('SOURCE_SCHEMA_CHANGED', 'GeM listing response is missing docs/numFound');
+-  return { docs: response.docs, total: Number(response.numFound), start: Number.isFinite(Number(response.start)) ? Number(response.start) : null };
++  if (!response || !Array.isArray(response.docs)) throw new GemError('SOURCE_SCHEMA_CHANGED', 'GeM listing response is missing docs/numFound');
++  if (strictPublicationPage && !isSourcePageNumber(response.numFound)) {
++    throw new GemError('INCOMPLETE_SOURCE_PAGE', 'GeM publication page lacks a valid advertised total; retain cursor');
++  }
++  const total = Number(response.numFound);
++  if (!Number.isFinite(total)) throw new GemError('SOURCE_SCHEMA_CHANGED', 'GeM listing response is missing docs/numFound');
++  const rawStart = response.start;
++  if (strictPublicationPage && !isSourcePageNumber(rawStart)) {
++    throw new GemError('PAGINATION_MISMATCH', 'GeM publication page lacks a valid source offset; retain cursor');
++  }
++  const start = Number(rawStart);
++  return { docs: response.docs, total, start: Number.isFinite(start) ? start : null };
+ }
+
+ function tokenFromHtml(html) {
+@@ -286,6 +301,14 @@ function blockedHtml(text) {
+   return /<title[^>]*>\s*(?:access denied|just a moment|attention required|request rejected)/i.test(text) || /(?:verify (?:that )?you are human|complete the captcha|captcha verification required|cf-chl-challenge)/i.test(text);
+ }
+
++const transportCodes = new Map([
++  ['ENOTFOUND','dns'], ['EAI_AGAIN','dns'],
++  ['ECONNREFUSED','connection'], ['ECONNRESET','connection'], ['EHOSTUNREACH','connection'],
++  ['ENETUNREACH','connection'], ['EPIPE','connection'],
++  ['CERT_HAS_EXPIRED','tls'], ['UNABLE_TO_VERIFY_LEAF_SIGNATURE','tls'],
++  ['DEPTH_ZERO_SELF_SIGNED_CERT','tls'], ['ERR_TLS_CERT_ALTNAME_INVALID','tls'],
++]);
++
+ export function createGemClient(options = {}) {
+   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+   const now = options.now ?? (() => Date.now());
+@@ -338,10 +361,16 @@ export function createGemClient(options = {}) {
+         if ([401, 403].includes(response.status) || (response.status >= 300 && response.status < 400)) { await response.body?.cancel(); throw new GemError('ACCESS_RESTRICTED', `GeM access requires review (HTTP ${response.status}); no security bypass attempted`, { status: response.status }); }
+         if ([408, 429, 500, 502, 503, 504].includes(response.status)) {
+           const retryAfter = response.headers.get('retry-after'); await response.body?.cancel();
++          const responseTime = now();
+           let delay = Math.min(1000 * 2 ** attempt, maxRetry);
+-          if (retryAfter) delay = /^\d+(?:\.\d+)?$/.test(retryAfter) ? Number(retryAfter) * 1000 : Math.max(0, Date.parse(retryAfter) - now());
+-          if (!Number.isFinite(delay)) delay = 1000 * 2 ** attempt;
+-          if (attempt + 1 === attempts || delay > maxRetry) throw new GemError(response.status === 429 ? 'RATE_LIMITED' : 'SOURCE_UNAVAILABLE', `GeM temporarily unavailable (HTTP ${response.status})`, { status: response.status, retryable: true, retryAt: new Date(now() + delay).toISOString() });
++          if (retryAfter) {
++            const hintedDelay = /^\d+(?:\.\d+)?$/.test(retryAfter)
++              ? Number(retryAfter) * 1000
++              : Math.max(0, Date.parse(retryAfter) - responseTime);
++            // Keep an oversized numeric hint within the range supported by Date.
++            if (!Number.isNaN(hintedDelay)) delay = Math.min(hintedDelay, 8.64e15 - responseTime);
++          }
++          if (attempt + 1 === attempts || delay > maxRetry) throw new GemError(response.status === 429 ? 'RATE_LIMITED' : 'SOURCE_UNAVAILABLE', `GeM temporarily unavailable (HTTP ${response.status})`, { status: response.status, retryable: true, retryAt: new Date(responseTime + delay).toISOString() });
+           clearTimeout(timer); await sleep(delay); continue;
+         }
+         if (response.status === 419) { await response.body?.cancel(); throw new GemError('CSRF_EXPIRED', 'GeM session token expired'); }
+@@ -360,7 +389,11 @@ export function createGemClient(options = {}) {
+         if (error instanceof GemError) { error.sourceStage ??= stage; throw error; }
+         if (attempt + 1 === attempts) {
+           const timedOut = controller.signal.aborted || error?.name === 'AbortError';
+-          throw new GemError(timedOut ? 'TIMEOUT' : 'NETWORK_ERROR', 'Official GeM request did not complete', { retryable: true, sourceStage: stage });
++          const networkGroup = timedOut ? undefined
++            : transportCodes.get(error?.code) ?? transportCodes.get(error?.cause?.code);
++          throw new GemError(timedOut ? 'TIMEOUT' : 'NETWORK_ERROR', 'Official GeM request did not complete', {
++            retryable: true, sourceStage: stage, networkGroup,
++          });
+         }
+         clearTimeout(timer); await sleep(Math.min(1000 * 2 ** attempt, maxRetry));
+       } finally { clearTimeout(timer); }
+@@ -407,7 +440,7 @@ export function createGemClient(options = {}) {
+     const query = buildPayload(lane, page, { closedWindow: options.closedWindow });
+     const response = await post(query.path, query.sessionPage, query.payload);
+     let data;
+-    try { data = parseListingResponse(response); }
++    try { data = parseListingResponse(response, {strictPublicationPage: lane.strictPublicationPage}); }
+     catch (error) {
+       if (error instanceof GemError) error.sourceStage = 'listing_parse';
+       throw error;
+@@ -416,6 +449,19 @@ export function createGemClient(options = {}) {
+     const start = data.start ?? (page - 1) * pageSize;
+     if (!data.docs.length && start < data.total) throw new GemError('INCOMPLETE_SOURCE_PAGE', 'GeM returned an empty page before the advertised total; retain cursor', { laneId: lane.id, page, retryable: true, sourceStage: 'listing_parse' });
+     if (data.start !== null && data.start !== (page - 1) * pageSize) throw new GemError('PAGINATION_MISMATCH', 'GeM returned the wrong page offset; retain cursor', { laneId: lane.id, page, actualStart: data.start, sourceStage: 'listing_parse' });
++    if (lane.strictPublicationPage) {
++      const remaining = data.total - start;
++      if ((page > 1 && remaining <= 0) || data.docs.length !== Math.min(pageSize, remaining)) {
++        throw new GemError('INCOMPLETE_SOURCE_PAGE', 'GeM publication page does not match its advertised total; retain cursor', {
++          laneId: lane.id, page, retryable: true, sourceStage: 'listing_parse',
++        });
++      }
++      if (data.docs.some(doc => doc === null || typeof doc !== 'object' || Array.isArray(doc))) {
++        throw new GemError('INVALID_LISTING', 'GeM publication page contains a malformed listing row; retain cursor', {
++          sourceStage: 'listing_parse', retryable: true,
++        });
++      }
++    }
+     const complete = start + data.docs.length >= data.total;
+     return { laneId: lane.id, page, rows: data.docs.map(doc => normalizeListing(doc, { lane, sourceUrl: `${GEM_BASE}/${query.sessionPage}`, fetchedAt: observedAt, timestampSemantics: options.timestampSemantics ?? 'gem_display_ist' })), rawCount: data.docs.length, total: data.total, totalPages: Math.ceil(data.total / pageSize), nextPage: complete ? null : page + 1, complete, done: complete, observedAt };
+   }
+diff --git a/worker/publication.mjs b/worker/publication.mjs
+index 8f8eca7..61bfba2 100644
+--- a/worker/publication.mjs
++++ b/worker/publication.mjs
+@@ -1,16 +1,47 @@
+ import {GemError} from './gem.mjs';
++import {sha256} from './documents.mjs';
+
+-export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',term:'',status:'ongoing_bids'};
++export const PUBLICATION_LANE={id:'daily-publication-all-bids',kind:'keyword',term:'',status:'ongoing_bids',strictPublicationPage:true};
++const standaloneRa=row=>row?.listing_type==='RA'||/^GEM\/\d{4}\/R\/\d+$/i.test(row?.bid_number||'')||[2,5].includes(Number(row?.bid_type));
++
++export function assertPublicationIdentities(rows){
++ const seen=new Set();
++ const valid=Array.isArray(rows)&&rows.every(row=>{
++  if(standaloneRa(row))return true;
++  const bid=row?.bid_number;
++  if(typeof bid!=='string'||!/^GEM\/\d{4}\/B\/\d+$/.test(bid)||seen.has(bid))return false;
++  seen.add(bid);
++  return true;
++ });
++ if(!valid){
++  throw new GemError('INCOMPLETE_SOURCE_PAGE','GeM publication page contains an unidentified or repeated bid; retain cursor',{
++   retryable:true,sourceStage:'listing_parse',
++  });
++ }
++}
++
++export async function publicationBidSetDigest(rows, previousDigest){
++ const identities=rows.filter(row=>!standaloneRa(row)).map(row=>row.bid_number).sort();
++ if(!identities.length)return null;
++ const digest=await sha256(new TextEncoder().encode(identities.join('\n')));
++ if(digest===previousDigest){
++  throw new GemError('INCOMPLETE_SOURCE_PAGE','GeM publication returned the preceding page of bids; retain cursor',{
++   retryable:true,sourceStage:'listing_parse',
++  });
++ }
++ return digest;
++}
+
+ // A cutoff is valid only while the source's latest-publication ordering is
+ // proved by every included bid date in every page. Unknown/out-of-order dates make
+ // the scan continue to the official end, never silently truncate coverage.
+ // Standalone RAs never enter the product, and their dates cannot establish or
+-// invalidate the ordering of normal bids. A page of only RAs cannot end a scan.
++// invalidate the ordering of normal bids. A page of only RAs cannot establish a cutoff.
+ export function publicationBoundary(rows,{from,observedAt,previous=null,ordered=true}={}){
+  const cutoff=Date.parse(from),observed=Date.parse(observedAt);
+  if(!Number.isFinite(cutoff)||!Number.isFinite(observed)||cutoff>observed)throw new GemError('INVALID_WINDOW','Invalid publication recovery window');
+- const bidRows=rows.filter(row=>row.listing_type!=='RA'&&!/^GEM\/\d{4}\/R\/\d+$/i.test(row.bid_number||'')&&![2,5].includes(Number(row.bid_type)));
++ assertPublicationIdentities(rows);
++ const bidRows=rows.filter(row=>!standaloneRa(row));
+  const dates=bidRows.map(row=>Date.parse(row.published_at));
+  const valid=dates.every((date,i)=>Number.isFinite(date)
+   &&(i===0?(previous===null||date<=previous):date<=dates[i-1]));
+diff --git a/worker/sync.mjs b/worker/sync.mjs
+index 131bae5..8829068 100644
+--- a/worker/sync.mjs
++++ b/worker/sync.mjs
+@@ -5,7 +5,7 @@ import {parseBoqCsv,PRODUCT_PARSER_VERSION,PDF_PRODUCT_PARSER_VERSION} from './p
+ import {readPdfCache,parseCachedPdf} from './pdf-cache.mjs';
+ import {documentFailurePolicy} from './retry-policy.mjs';
+ import {checkExpiry} from './retention.mjs';
+-import {PUBLICATION_LANE,publicationBoundary} from './publication.mjs';
++import {PUBLICATION_LANE,publicationBidSetDigest,publicationBoundary} from './publication.mjs';
+ import {runCadenceSlice} from './cadence.mjs';
+
+ export function bidPatch(row, verdict) {
+@@ -29,7 +29,9 @@ export function restClient(url,key,fetchImpl=fetch) {
+ const DOCUMENT_RECHECK_MS=24*60*60*1000;
+ const identityPattern=/^GEM\/\d{4}\/[BR]\/\d+$/;
+ const safeError=error=>[error.code,error.status&&`HTTP ${error.status}`,error.message||'sync_failed'].filter(Boolean).join(': ').slice(0,500);
++const STRICT_PUBLICATION_GUARD_VERSION=4;
+ const publicationSourceStages=new Set(['session_headers','session_body','session_parse','listing_headers','listing_body','listing_parse']);
++class PublicationCheckpointUnconfirmed extends Error {}
+ const kindForDatabase=kind=>kind.startsWith('boq')?'boq':kind;
+ const listingSignature=row=>JSON.stringify([row.gem_id,row.title,row.item,row.item_category||'',row.boq_title,row.quantity]);
+ const isRecent=(value,now,maxAge=DOCUMENT_RECHECK_MS)=>!!value&&Date.parse(value)<=now+300000&&now-Date.parse(value)<maxAge;
+@@ -42,6 +44,16 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+  if(!job)return {status:'idle'};
+  const cursor=job.cursor||{},stats={records_scanned:0,new_bids:0,updated_bids:0,extended_bids:0,documents_checked:0,...job.stats,retry_after_seconds:0};
+  let publicationStage=null, publicationPage=null;
++ const publicationCommitFailure=()=>({status:'source_or_worker_failure',error:'PUBLICATION_WORKER_ERROR',diagnostic:{
++  stage:'page_commit',
++  page:Number.isSafeInteger(publicationPage)&&publicationPage>0?publicationPage:null,
++  elapsed_ms:Math.max(0,clock()-started),
++ }});
++ // A transport error leaves the result of a lease-bound write unknown.
++ const acknowledgePublicationWrite=async write=>{
++  try{return await write()===true;}
++  catch{return false;}
++ };
+  if(job.payload.kind!=='document'&&!cursor.closed_window){
+   cursor.closed_window=closedDiscoveryWindow(clock(),rules.search.recently_closed_recheck_days||14);
+   const isClosed=lane=>lane?.kind==='keyword'&&lane.status==='bidrastatus';
+@@ -59,8 +71,10 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+   cursor.session=gem.exportState();
+   stats.coverage_errors=Object.values(cursor.failed_lanes||{}).filter(f=>!f.continuation).length+Object.keys(cursor.failed_bids||{}).length+Object.keys(cursor.head_refresh?.failed||{}).length;
+   if(cursor.lanes){stats.total_lanes=cursor.lanes.length;stats.completed_lanes=Math.max(0,cursor.lane-Object.keys(cursor.failed_lanes||{}).filter(k=>k!=='@boq-index').length);}
+-  const ok=await db.rpc('checkpoint_sync_job',{p_job_id:job.id,p_lease_token:job.lease_token,p_cursor:cursor,p_stats:stats});
+-  if(!ok)throw new Error('lease_lost');
++  const write=()=>db.rpc('checkpoint_sync_job',{p_job_id:job.id,p_lease_token:job.lease_token,p_cursor:cursor,p_stats:stats});
++  if(publicationStage){
++   if(!await acknowledgePublicationWrite(write))throw new PublicationCheckpointUnconfirmed();
++  }else if(!await write())throw new Error('lease_lost');
+  };
+  const finish=(status,error=null)=>db.rpc('finish_sync_job',{p_job_id:job.id,p_lease_token:job.lease_token,p_status:status,p_stats:stats,p_error:error});
+  const stage=(row,v,lane)=>db.rpc('stage_sync_candidates',{p_rows:[{bid_number:row.bid_number,row_data:row,classification:v,source_lane:lane,rules_version:rules.version,observed_at:row.observed_at||observed()}]});
+@@ -186,25 +200,75 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+     cursor.publication={from:cursor.publication.from,page:1,previous:null,ordered:true,guard_version:2};
+     await checkpoint();
+    }
+-   cursor.publication||={from:job.payload.window_start,page:1,previous:null,ordered:true,guard_version:3};
++   cursor.publication||={from:job.payload.window_start,page:1,previous:null,ordered:true};
+    const sweep=cursor.publication;
++   // A page-one retry can adopt the guard before any old page was saved or processed.
++   if(sweep.guard_version!==STRICT_PUBLICATION_GUARD_VERSION&&sweep.page===1&&sweep.previous===null
++      &&sweep.ordered===true&&!sweep.pending&&!sweep.complete
++      &&(stats.publication_pages??0)===0&&stats.records_scanned===0){
++    sweep.guard_version=STRICT_PUBLICATION_GUARD_VERSION;
++   }
++   // Stats survive cursor archival. Older workers advance pages without changing this count.
++   stats.publication_validated_pages??=0;
++   const hasStrictHistory=()=>sweep.guard_version===STRICT_PUBLICATION_GUARD_VERSION
++    &&Number.isSafeInteger(stats.publication_validated_pages)
++    &&stats.publication_validated_pages===(stats.publication_pages??0);
++   const hasOrderedPublicationEvidence=()=>hasStrictHistory()&&sweep.ordered===true&&Number.isFinite(sweep.previous);
++   const publicationCoverageStatus=()=>!hasStrictHistory()?'PROVISIONAL_LEGACY_CHECKPOINT'
++    :hasOrderedPublicationEvidence()?'COMPLETE_ORDERED_WINDOW':'COMPLETE_SOURCE_END';
++   const finalizePublication=async(status,outcome,recoveryAction)=>{
++    if(recoveryAction&&!await acknowledgePublicationWrite(()=>db.rpc('record_publication_recovery',{
++     p_job_id:job.id,p_lease_token:job.lease_token,p_action:recoveryAction,
++    })))return publicationCommitFailure();
++    if(!await acknowledgePublicationWrite(()=>finish(status)))return publicationCommitFailure();
++    if(outcome==='publication_checkpointed')return {status:outcome,stats};
++    const healthRefreshPending=await db.rpc('refresh_sync_health').then(()=>false,()=>true);
++    return {status:outcome,stats,...(healthRefreshPending?{health_refresh_pending:true}:{})};
++   };
++   const completePublication=()=>finalizePublication('succeeded','publication_completed',
++    job.payload.kind==='publication_recovery'?'complete':undefined);
+    if(sweep.complete){
+-    if(job.payload.kind==='publication_recovery')await db.rpc('record_publication_recovery',{p_job_id:job.id,p_lease_token:job.lease_token,p_action:'complete'});
+-    await finish('succeeded');await db.rpc('refresh_sync_health');return {status:'publication_completed',stats};
++    if(stats.publication_coverage_status==='COMPLETE_ORDERED_WINDOW'&&!hasOrderedPublicationEvidence()){
++     stats.publication_order_verified=false;
++     stats.publication_coverage_status=publicationCoverageStatus();
++     if(!await checkpoint().then(()=>true,()=>false))return publicationCommitFailure();
++    }
++    return await completePublication();
++   }
++   // Recover an interrupted handoff using the already checkpointed next page.
++   if(job.payload.kind==='publication'&&sweep.ordered===false&&!sweep.pending
++      &&sweep.recovery_boundary&&stats.publication_coverage_status==='RECOVERY_REQUIRED'){
++    return await finalizePublication('retry','publication_recovery_deferred','defer');
+    }
+    while(hasTime()){
+     publicationPage=sweep.page;
++    let bidSetDigest;
+     if(!sweep.pending){
+      publicationStage='listing';
+      const page=await gem.getPage(PUBLICATION_LANE,sweep.page);
+      publicationStage='listing_parse';
+      if(sweep.page===1&&page.rawCount===0)throw new GemError('PUBLICATION_SOURCE_EMPTY','Official unfiltered open-bid index is empty; publication coverage requires review');
+-     stats.last_gem_contact=page.observedAt;stats.records_scanned+=page.rawCount;
+      const boundary=publicationBoundary(page.rows,{...sweep,observedAt:page.observedAt});
+-     sweep.pending={rows:page.rows,index:0,observed_at:page.observedAt,
++     bidSetDigest=await publicationBidSetDigest(page.rows,sweep.last_bid_set_digest);
++     stats.last_gem_contact=page.observedAt;stats.records_scanned+=page.rawCount;
++     sweep.pending={rows:page.rows,index:0,observed_at:page.observedAt,strict_page:true,
+       done:page.complete||boundary.beforeWindow,next_page:page.nextPage,boundary};
+      publicationStage='page_commit';
+      await checkpoint();
++    }else{
++     // Re-evaluate the saved rows and cutoff using the preceding committed page.
++     const pending=sweep.pending;
++     const boundary=publicationBoundary(pending.rows,{...sweep,observedAt:pending.observed_at});
++     const validContinuation=pending.next_page===null
++      || (Number.isSafeInteger(pending.next_page)&&pending.next_page===sweep.page+1);
++     const validRowIndex=Number.isSafeInteger(pending.index)
++      &&pending.index>=0&&pending.index<=pending.rows.length;
++     if(!Number.isSafeInteger(sweep.page)||sweep.page<1||!validContinuation||!validRowIndex||pending.rows.length===0){
++      throw new Error('Invalid saved GeM publication position');
++     }
++     bidSetDigest=await publicationBidSetDigest(pending.rows,sweep.last_bid_set_digest);
++     pending.boundary=boundary;
++     pending.done=pending.next_page===null||boundary.beforeWindow;
+     }
+     const pending=sweep.pending,context=await pageContext(pending.rows.slice(pending.index));
+     while(pending.index<pending.rows.length&&hasTime()){
+@@ -225,27 +289,25 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+     await checkpoint();
+     if(pending.index<pending.rows.length)break;
+     sweep.previous=pending.boundary.previous;sweep.ordered=pending.boundary.ordered;
++    sweep.last_bid_set_digest=bidSetDigest;
++    if(hasStrictHistory()&&pending.strict_page===true)stats.publication_validated_pages++;
+     stats.publication_pages=(stats.publication_pages||0)+1;
+-    stats.publication_order_verified=sweep.ordered;stats.publication_window_start=sweep.from;
++    stats.publication_order_verified=hasOrderedPublicationEvidence();stats.publication_window_start=sweep.from;
+     stats.publication_excluded_ra_rows=(stats.publication_excluded_ra_rows||0)+(pending.boundary.excludedRaRows||0);
+     const done=pending.done;sweep.page=pending.next_page;delete sweep.pending;
+     if(!done&&job.payload.kind==='publication'&&pending.boundary.recoveryRequired){
+      sweep.recovery_boundary={max_date:new Date(pending.boundary.maxDate).toISOString(),observed_at:pending.observed_at};
+      stats.publication_coverage_status='RECOVERY_REQUIRED';
+      await checkpoint();
+-     if(!await db.rpc('record_publication_recovery',{p_job_id:job.id,p_lease_token:job.lease_token,p_action:'defer'}))throw new Error('recovery_handoff_not_saved');
+-     await finish('retry');await db.rpc('refresh_sync_health');
+-     return {status:'publication_recovery_deferred',stats};
++     return await finalizePublication('retry','publication_recovery_deferred','defer');
+     }
+     if(done){sweep.complete=true;stats.publication_completed_at=observed();
+-     stats.publication_coverage_status=pending.boundary.ordered?'COMPLETE_ORDERED_WINDOW':'COMPLETE_SOURCE_END';
++     stats.publication_coverage_status=publicationCoverageStatus();
+      await checkpoint();
+-     if(job.payload.kind==='publication_recovery')await db.rpc('record_publication_recovery',{p_job_id:job.id,p_lease_token:job.lease_token,p_action:'complete'});
+-     await finish('succeeded');
+-     await db.rpc('refresh_sync_health');return {status:'publication_completed',stats};}
++     return await completePublication();}
+     await checkpoint();
+    }
+-   await finish('retry');return {status:'publication_checkpointed',stats};
++   return await finalizePublication('retry','publication_checkpointed');
+   }
+   if(job.payload.kind==='expiry_check'){
+    const checks=await checkExpiry({db,gem,hasTime,limit:5,ingest:(row,old)=>processListing({...row,q2_status:row.q2_status==='UNKNOWN'?old.q2_hrk_status:row.q2_status},'expiry-extension-check',row.observed_at,old)});
+@@ -478,16 +540,32 @@ export async function runWorker({db,rules,pdfjs,workerModule,fetchImpl=fetch,clo
+   }
+   await checkpoint();await finish('retry');return {status:'checkpointed',lane:cursor.lane,page:cursor.page,coverage_errors:stats.coverage_errors};
+  }catch(error){
++  if(error instanceof PublicationCheckpointUnconfirmed)return publicationCommitFailure();
+   const safe=publicationStage&&!(error instanceof GemError)?'PUBLICATION_WORKER_ERROR':safeError(error);
+   const diagnostic=publicationStage?{
+    stage:publicationSourceStages.has(error?.sourceStage)?error.sourceStage:publicationStage,
+    page:Number.isSafeInteger(publicationPage)&&publicationPage>0?publicationPage:null,
+    elapsed_ms:Math.max(0,clock()-started),
++   ...(error instanceof GemError&&error.code==='NETWORK_ERROR'&&['dns','connection','tls'].includes(error.networkGroup)
++    ?{network_group:error.networkGroup}:{}),
+    ...(Number.isInteger(error?.status)&&error.status>=100&&error.status<600?{http_group:Math.floor(error.status/100)+'xx'}:{})
+   }:null;
+   const failure=job.payload.kind==='document'?documentFailurePolicy(error,job.failure_streak||0):{status:!['publication','publication_recovery'].includes(job.payload.kind)&&job.attempts>=4?'failed':'retry',delaySeconds:Math.min(3600,60*2**Math.min(job.attempts||0,6)),kind:'RETRY_SCHEDULED'};
++  if(publicationStage&&error instanceof GemError&&['RATE_LIMITED','SOURCE_UNAVAILABLE'].includes(error.code)){
++   const retryInSeconds=Math.ceil((Date.parse(error.retryAt)-clock())/1000);
++   // Match the finish_sync_job ceiling, and never shorten local backoff.
++   if(Number.isFinite(retryInSeconds))failure.delaySeconds=Math.max(failure.delaySeconds,Math.min(3600,retryInSeconds));
++  }
+   stats.retry_after_seconds=failure.delaySeconds;stats.failure_kind=failure.kind;
+-  await checkpoint().catch(()=>{});await finish(failure.status,safe);await db.rpc('refresh_sync_health').catch(()=>{});
++  const checkpointAcknowledged=await checkpoint().then(()=>true,()=>false);
++  // finish updates stats without the cursor, so keep both on the last durable
++  // checkpoint when this write cannot be confirmed.
++  if(publicationStage){
++   if(!checkpointAcknowledged||!await acknowledgePublicationWrite(()=>finish(failure.status,safe))){
++    return publicationCommitFailure();
++   }
++  }else await finish(failure.status,safe);
++  await db.rpc('refresh_sync_health').catch(()=>{});
+   return {status:'source_or_worker_failure',error:safe,...(diagnostic?{diagnostic}:{})};
+  }
+ }
