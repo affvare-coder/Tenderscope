@@ -3,7 +3,7 @@
 export function officialScheduleCount(bytes) {
  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes).replace(/^\uFEFF/,'');
  const field=/(?:"((?:[^"]|"")*)"|([^"\r\n,]*))(,|\r\n|\r|\n|$)/gy;
- let offset=0, cells=[], columns=null, numberIndex=-1, count=0;
+ let offset=0, cells=[], columns=null, numberIndex=-1, titleIndex=-1, quantityIndex=-1, count=0;
  while(offset<text.length) {
   field.lastIndex=offset;
   const match=field.exec(text);
@@ -11,13 +11,20 @@ export function officialScheduleCount(bytes) {
   offset=field.lastIndex;
   cells.push((match[1]??match[2]).replaceAll('""','"').trim());
   if(match[3]===',')continue;
-  if(cells.some(Boolean)){
+  // A blank physical line is harmless. A CSV record made of empty
+  // fields still has to pass the schedule row checks.
+  if(cells.length!==1 || cells[0] || match[1]!==undefined){
    if(!columns){
-    columns=cells.map(v=>v.toLowerCase().replace(/[^a-z0-9]/g,''));
-    numberIndex=columns.findIndex(v=>['itemnumber','serialno','srno'].includes(v));
-    if(numberIndex<0||!columns.includes('itemtitle')||!columns.includes('itemquantity'))return null;
+    columns=cells.map(v=>{
+     const name=v.toLowerCase().replace(/[^a-z0-9]/g,'');
+     return name==='serialno'||name==='srno'?'itemnumber':name;
+    });
+    const required=['itemnumber','itemtitle','itemquantity'];
+    if(required.some(name=>columns.indexOf(name)<0||columns.indexOf(name)!==columns.lastIndexOf(name)))return null;
+    [numberIndex,titleIndex,quantityIndex]=required.map(name=>columns.indexOf(name));
    }else{
-    if(cells.length!==columns.length || cells[numberIndex]!==String(count+1))return null;
+    if(cells.length!==columns.length || cells[numberIndex]!==String(count+1)
+      || !cells[titleIndex] || !cells[quantityIndex])return null;
     count++;
    }
   }

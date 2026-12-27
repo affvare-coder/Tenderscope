@@ -130,3 +130,23 @@ test('refuses to verify a pinned object after the source record changes', async 
   assert.equal((await checkOfficialArtifact({...input, verifyOnly: true})).status,
     'source_changed_during_readback');
 });
+
+test('canonicalizes uppercase source hashes without changing the private object key or byte checks', async () => {
+  for (const verifyOnly of [false, true]) {
+    const {input, requests} = fixture();
+    const originalDownload = input.download;
+    input.getDocument = async () => ({...source, content_hash: sha256.toUpperCase()});
+    input.download = async (...args) => ({...await originalDownload(...args), content_hash: sha256.toUpperCase()});
+    const out = await checkOfficialArtifact({...input, verifyOnly});
+    assert.equal(out.status, verifyOnly ? 'r2_stored_copy_verified' : 'r2_copy_verified');
+    assert.equal(out.key, 'gem-artifacts/sha256/' + sha256);
+    assert.ok(requests.every(x => x.url.endsWith('/' + sha256)));
+  }
+});
+
+test('malformed hash stays rejected without R2 access', async () => {
+  const {input, requests} = fixture();
+  input.getDocument = async () => ({...source, content_hash: 'G' + sha256.slice(1)});
+  assert.equal((await checkOfficialArtifact(input)).status, 'source_evidence_unavailable');
+  assert.equal(requests.length, 0);
+});

@@ -1,0 +1,11 @@
+# TenderScope source-review parent-priority draft
+
+Not deployed. Independent of PR #46. This only changes **selection** within the existing source-review parent lane; it does not recover blocked GeM responses or verify any BOQ.
+
+- In existing lane 3, give the canonical parent PDF of an active tender discovered in the previous 24 hours priority when the parent has no content hash and has no source-check row. Rank those tenders by first seen (newest first); existing preferences break ties.
+- Previously a GeM posting date older than 24 hours made a newly discovered tender miss the freshest lane, even if it had never been checked. Product and attachment acquisition start at the parent PDF.
+- Lane 0 (listing freshness), lane 1 (urgent CSV), lane 2 (urgent parent), real deadline/eligibility, retry/backoff, storage guard, lease, call budget, and GeM cadence are untouched. Existing fallbacks remain unchanged. No new calls, racing worker, or cross-project data.
+- Forward/backout drafts guard the exact deparsed function fingerprints (2b5fad72b10c192d012f12a73cbfb572 → 62f81ea67adfbd9ea2910ac84da5cbf1). The forward script is not a deployment instruction. If fingerprints differ, inspect/rebase rather than relaxing the guard.
+- Nine PostgreSQL read-only fixtures compare the exact live candidate predicate and ordering against the draft; all passed. The one desired change (catch-up parent outranks a retry in lane 3) and eight unchanged cases (including urgent lanes, backoff, expiry and fallback) are covered.
+- The no-lock shadow check at 16:03 IST found 12 ready untouched parent PDFs, all officially published more than 24 hours earlier. Existing ordering would select a bid first seen 29 Nov; the draft would select GEM/2026/B/8244311 first seen today at 09:56 IST. The query does not make a claim. GEM/2026/B/8345283 already has a source-check attempt, so this untouched-parent lane will not advance it; use its existing ordinary document job.
+- Before any release: test forward and backout on a disposable copy; run the same fixtures and confirm exact function definition and live lane budget. For a bounded canary, compare claim-to-parent-hash progress for newly discovered and urgent cohorts; do not count a claim itself as a verified parent or use this to bypass upstream GeM denial.

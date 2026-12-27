@@ -1,5 +1,10 @@
 const maxArtifactBytes = 12 * 1024 * 1024;
 const hashPattern = /^[0-9a-f]{64}$/;
+function normalizeArtifactHash(value) {
+  if (typeof value !== 'string') return null;
+  const normalized = value.toLowerCase();
+  return hashPattern.test(normalized) ? normalized : null;
+}
 const documentIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const publicKinds = new Set(['bid', 'boq', 'specification', 'atc', 'corrigendum', 'amendment']);
 
@@ -25,10 +30,10 @@ export async function checkOfficialArtifact({documentId, getDocument, download, 
     return {status: 'invalid_document_id'};
   }
   const source = await getDocument(documentId);
+  const expected = normalizeArtifactHash(source?.content_hash);
   if (!source || source.availability !== 'available' || !publicKinds.has(source.kind) ||
-      !hashPattern.test(source.content_hash ?? '')) return {status: 'source_evidence_unavailable'};
+      !expected) return {status: 'source_evidence_unavailable'};
 
-  const expected = source.content_hash;
   const key = `gem-artifacts/sha256/${expected}`;
   const url = `${endpoint}/${key}`;
   let expectedBytes = null;
@@ -36,7 +41,7 @@ export async function checkOfficialArtifact({documentId, getDocument, download, 
   if (!verifyOnly) {
     const received = await download(source.official_url, {maxBytes: maxArtifactBytes});
     const bytes = received.bytes;
-    if (received.status !== 'verified' || received.content_hash !== expected ||
+    if (received.status !== 'verified' || normalizeArtifactHash(received.content_hash) !== expected ||
         !(bytes instanceof Uint8Array) || bytes.byteLength < 1 ||
         bytes.byteLength > maxArtifactBytes || await hash(bytes) !== expected) {
       return {status: 'source_hash_mismatch'};
@@ -96,7 +101,7 @@ export async function checkOfficialArtifact({documentId, getDocument, download, 
   }
 
   const current = await getDocument(documentId);
-  if (current?.content_hash !== expected || current?.official_url !== source.official_url ||
+  if (normalizeArtifactHash(current?.content_hash) !== expected || current?.official_url !== source.official_url ||
       current?.availability !== 'available' || current?.kind !== source.kind) {
     return {status: verifyOnly ? 'source_changed_during_readback' : 'source_changed_during_copy'};
   }
