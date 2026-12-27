@@ -48,6 +48,15 @@ test('rejects broken numbering, non-CSV body and invalid UTF-8', () => {
   }
 });
 
+test('keeps an ambiguous CSV unresolved even when the source digest matches', () => {
+  const bytes = 'Item Number,Serial No,Item Title,Item Quantity\n1,99,Drug,2';
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  const r = inspect(bytes, {args: [sha]});
+  assert.equal(r.status, 1, r.stderr);
+  assert.equal(JSON.parse(r.stdout).status, 'BOQ_RECORD_COUNT_UNRESOLVED');
+  assert.equal(JSON.parse(r.stdout).schedule_count, null);
+});
+
 test('rejects unrelated sources and inputs above the bounded worker limit', () => {
   for (const candidate of ['https://example.org/file.csv', 'http://mkp.gem.gov.in/file.csv',
     'https://mkp.gem.gov.in/link?filename=file.csv']) {

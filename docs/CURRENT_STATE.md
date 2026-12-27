@@ -1,4 +1,13 @@
-# Current state — 22 December 2026, 20:58 IST
+# Current state — 27 December 2026, 06:06 IST
+
+## BOQ counts require unambiguous schedule columns and complete item rows
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) tightens the independent GeM CSV count. Duplicate serial, title or quantity headings, delimiter-only records, and rows with a blank title or quantity leave the count unresolved. Plain blank lines, quoted multiline fields, and existing serial aliases remain supported. A matching source digest does not validate the schedule structure.
+- The duplicate-serial regression reproduced the false count on the prior code. All 15 focused tests, 177 repository tests and the build passed. The regression tests use synthetic copies.
+- Project A still reports 11 extracted rows and zero certified rows for GEM/2026/B/8353993. Specification image review remains pending. GEM/2026/B/8346659 still has no verified BOQ count or hash-pinned ATC and specification copies. Both packs remain provisional.
+- At 06:05 IST, Project A was 100,691 bytes above the ingestion guard, with 65 publication and recovery jobs due and none running. The 27 December scan was awaiting its first attempt. The 26 December scan still had 12 attempts and zero completed pages after GeM network failures. Zero of 15 recent windows were verified. [GeM draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+
+## Prior checkpoint — 22 December 2026, 20:58 IST
 
 ## BOQ CSV copies can be checked offline
 

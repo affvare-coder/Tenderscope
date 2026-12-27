@@ -9,6 +9,20 @@ test('count original CSV records with quoted breaks, rejecting gaps and broken r
  for(const s of ['1,Drug,D,1,each\n3,Drug,D,1,each','1,"Drug,D,1,each','1,Drug,D,1,each\n1,Drug,D,1,each'])
   assert.equal(officialScheduleCount(source(s)),null);
 });
+test('withholds the schedule count for ambiguous headers or incomplete item rows', () => {
+  const files = [
+    'Item Number,Serial No,Item Title,Item Quantity\n1,99,Drug,2',
+    'Item Number,Item Title,Item-Title,Item Quantity\n1,Drug,Other,2',
+    'Item Number,Item Title,Item Quantity,Item-Quantity\n1,Drug,2,99',
+    header + '1,Drug,D,2,each\n,,,,\n2,Syringe,D,3,each',
+    header + '1," ",D,2,each',
+    header + '1,Drug,D,,each',
+  ];
+  for (const file of files) assert.equal(officialScheduleCount(new TextEncoder().encode(file)), null, file);
+  assert.equal(officialScheduleCount(source('1,Drug,D,2,each\r\n\r\n2,Syringe,D,3,each')), 2);
+  assert.equal(officialScheduleCount(new TextEncoder().encode(
+    'Item Quantity,Sr. No.,Item Title\r\n2,1,Drug')), 1);
+});
 test('commercial fields retain their source page and restrict affirmative flags to explicit wording',()=>{
  const token=(str,x,y)=>({str,transform:[0,0,0,0,x,y]});
  const facts=readBidFields([token('/Bid to RA enabled',130,630),token('No',276,630),
