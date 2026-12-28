@@ -1,4 +1,13 @@
-# Current state — 27 December 2026, 11:04 IST
+# Current state — 28 December 2026, 06:59 IST
+
+## Buyer ATC and specification PDF copies can be checked offline
+
+- Draft [PR #60](https://github.com/affvare-coder/Tenderscope/pull/60) adds a check for authorized local buyer PDF copies. It reports the exact file hash and parsed page count. A mismatched expected hash suppresses the page count, and a hash match still requires attachment review. The check makes no network request and exposes no page text.
+- Run `node ops/acceptance/inspect-buyer-pdf-copy.mjs GEM_ATTACHMENT_URL LOCAL_PDF [EXPECTED_SHA256]` when a copy is available. Eight focused checks used synthetic PDFs and CSVs. All 180 repository tests and the build passed.
+- The live readback still shows a specification image-review flag and zero certified rows for the 11 extracted BOQ rows in GEM/2026/B/8353993. GEM/2026/B/8346659 still lacks a verified BOQ count and confirmed ATC and specification bytes. Both packs remain provisional.
+- At 06:58 IST, Project A was 35,155 bytes above the ingestion guard, with 66 publication and recovery jobs due and none running. The 28 December scan still awaited its first attempt. The 27 December scan recorded three attempts and zero completed pages with a GeM network failure as the latest source gap. Zero of 15 recent windows were verified. [GeM draft PR #56](https://github.com/affvare-coder/Tenderscope/pull/56)
+
+## Prior checkpoint — 27 December 2026, 11:04 IST
 
 ## BOQ citations remain provisional when the cited page is flagged for image review
 

@@ -1,21 +1,10 @@
 // Offline acceptance check. It does not fetch sources or write evidence to Project A.
 import {createHash} from 'node:crypto';
-import {createReadStream} from 'node:fs';
 import {officialScheduleCount} from '../source-review/official-count.mjs';
+import {readSourceCopy} from './read-source-copy.mjs';
 
 const maxBytes = 7_000_000;
 const officialCsv = /^https:\/\/([a-z0-9-]+[.])*gem[.]gov[.]in\/[^\s?#\\]+[.]csv([?][^\s#\\]+)?$/i;
-
-async function readCopy(path) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of createReadStream(path, {end: maxBytes})) {
-    size += chunk.length;
-    if (size > maxBytes) return null;
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks, size);
-}
 
 const [url, path, expectedHash, extra] = process.argv.slice(2);
 if (!url || url.trim() !== url || url.length > 2048 || !officialCsv.test(url) || !path || extra
@@ -24,7 +13,7 @@ if (!url || url.trim() !== url || url.length > 2048 || !officialCsv.test(url) ||
   process.exitCode = 2;
 } else {
   try {
-    const bytes = await readCopy(path);
+    const bytes = await readSourceCopy(path, maxBytes);
     if (!bytes) {
       process.stderr.write('boq_copy_too_large\n');
       process.exitCode = 1;
