@@ -83,3 +83,21 @@ No production SQL was changed. No archival retry, data deletion, credential chan
 ## Validation
 
 Documentation-only evidence update. No application source, SQL migration, worker code, or test fixture was changed. Repository test/build claims are therefore not applicable to this commit; a disposable PostgreSQL reproduction and regression suite remain the next code-bearing increment.
+
+
+## Fresh follow-up — 29 December 2026, 07:57 IST
+
+### Supabase Project A read-only refresh
+- Project remains `ACTIVE_HEALTHY` (PostgreSQL 17.6.1.166).
+- Database size at 2026-12-29 02:27:15 UTC: **485,026,963 bytes**, or **26,963 bytes above** the 485,000,000-byte ingestion guard. This is an increase of 8,192 bytes from the 03:02 IST checkpoint measurement (485,018,771 bytes); do not infer which table or process caused it from database size alone.
+- Current `public.sync_jobs` grouping: queued daily 8,986, deep 1,438, hourly 2,410 (12,834 queued total); failed 3/123/289 (415 total); partial 7/3/3 (13 total); succeeded 16,586/7,238/13,457 (37,281 historical total). No row had `lease_until > now()` at query time. These aggregate job states do not establish discovery coverage.
+- Supabase performance checks returned no reported issues; this is not a clean bill of health for the specific transaction, because the platform check is aggregate and the runtime logs independently show repeated timeouts.
+
+### Retention log recurrence
+- Fresh unified-log query covering 2026-12-28 07:00 UTC through 2026-12-29 02:27 UTC returned repeated PostgreSQL SQLSTATE **57014** cancellations in the same `reconcile_sync_runs()` pending-job predicate and the same `commit_retention_archive()` call chain.
+- Four visible latest occurrences were at 2026-12-29 01:49:17, 01:54:16, 02:04:17 and 02:24:16 UTC (06:49, 06:54, 07:04 and 07:24 IST). The logged statement is still cancelled after approximately 14–15 seconds. No evidence in this query establishes that a Storage duplicate-key collision caused these timeouts.
+
+### Decision
+- Capacity remains over guard and no active worker lease was present at the queue snapshot. Do not bypass the guard or force archival retries.
+- The bounded code-bearing next step remains an isolated PostgreSQL reproduction of the exact predicate, with direct and dependency-linked jobs and queued/running states. Capture plans and buffers before proposing an index or equivalent predicate. Preserve semantics and test idempotency/rollback.
+- This follow-up is documentation-only. No application tests or build were run because no executable code changed. No production SQL, worker, schedule, credentials, archive, or records were changed.
